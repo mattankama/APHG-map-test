@@ -78,7 +78,8 @@ This app's own:
   is data (zones, development levels, crops) or the state of an answer, and
   it is never the only signal: a wrong answer also gets a cross and words.
 - **No product name or logo.** The headline says what the page is for. The
-  system's Wordmark component is not used.
+  system's Wordmark component is not used. The browser tab has an icon,
+  `favicon.svg`, but it stays off the page.
 - **A small hollow ring is a country too small to see.** It fills in green,
   gold or red with the answer. Don't use hollow rings for anything else.
 - **Three waterlines follow every coast**, like an engraved atlas. Computers and
