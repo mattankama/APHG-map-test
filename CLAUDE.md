@@ -48,6 +48,8 @@ order by `index.html`:
 - `data.js`: every quiz item except the US states (from `us-atlas`) and the
   zones. This is where accuracy lives. `CATEGORIES` lists
   the quizzes, and the comment above it explains each field.
+- `countries.js`: which country a shape on the map counts as (`countryOf()`), its
+  full name, and `withoutSmall()`. Goes by the lists in `data.js`. No DOM.
 - `zones.js`: climate and agriculture zones. **Generated, don't edit.** See
   "Zone maps" below.
 - `geometry.js`: "is this click right?" as pure functions. No DOM.
@@ -88,7 +90,8 @@ country. Unchecked, both quizzes leave out the 35 `SMALL_COUNTRIES` in `data.js`
 countries instead of 200, and 159 with an HDI instead of 191. The user chose that list,
 so ask before changing it. World regions and the city quizzes ignore the setting.
 
-In `app.js`, `asked()` is the filter. Everything that lists countries for those two
+In `app.js`, `asked()` is the filter: `withoutSmall()` from `countries.js`, but only
+while the box is unchecked. Everything that lists countries for those two
 quizzes has to go through it or `countryNames()`: questions, counts, rings and study maps.
 A click on a country that was left out gets a hint and isn't scored.
 
@@ -272,7 +275,7 @@ a student would actually be graded against.
 - **Countries** (`COUNTRY_NAMES`) — the guide says "All Countries - yes, all
   of them": the 193 UN members, Vatican City, Taiwan and Kosovo, plus four
   large territories. 200 in all. The State of Palestine is left out, and the
-  West Bank and Gaza are drawn and scored as part of Israel (`MAP_MERGES` in
+  West Bank and Gaza are drawn and scored as part of Israel (`COUNTRY_PARTS` in
   `data.js`), because the user chose that. UN M49, UNDP and Natural Earth differ, so don't
   "correct" it from them, and ask before changing it.
 - **Continents** (`CONTINENT_COUNTRIES`) — UN M49. Every mapped country

@@ -307,12 +307,15 @@ const MapView = (() => {
     };
   }
 
-  // Makes one country part of another, as listed in MAP_MERGES in data.js. Done on
-  // the atlas's shared arcs, so the border between them goes.
+  // Makes one country part of another, both given by the atlas's names. Done on the
+  // atlas's shared arcs, so the border between them goes. If the atlas lacks either
+  // one, nothing changes.
   function mergeInto(topo, countries, { from, into }) {
-    const source = countries.find((c) => c.id === from);
+    const named = (name) => countries.find((c) => c.properties.name === name);
+    const source = named(from), target = named(into);
+    if (!source || !target) return countries;
     return countries.filter((c) => c !== source)
-      .map((c) => (c.id === into ? { ...c, ...topojson.mergeArcs(topo, [c, source]) } : c));
+      .map((c) => (c === target ? { ...c, ...topojson.mergeArcs(topo, [c, source]) } : c));
   }
 
   // Returns a function that makes the world map centered on a longitude, a step

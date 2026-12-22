@@ -1,6 +1,6 @@
 const fs=require('fs');
 // These are plain browser scripts, so load them as globals.
-for (const f of ['outlines.js','data.js','zones.js','geometry.js'])
+for (const f of ['outlines.js','data.js','countries.js','zones.js','geometry.js'])
   (0,eval)(fs.readFileSync(__dirname+'/'+f,'utf8').replace(/^const /gm,'var '));
 const find=(cat,n)=>POINT_QUIZZES[cat].find(x=>x.name===n);
 let fails=0;
@@ -207,8 +207,9 @@ eq('agriculture types',ZONE_MAPS.agriculture.zones.length,12);
 const countries=Object.values(COUNTRY_NAMES), ranked=Object.values(HDI_TIERS).flat();
 const strangers=(l)=>l.filter(n=>!countries.includes(n)), repeats=(l)=>l.filter((n,i)=>l.indexOf(n)!==i);
 eq('countries (193 UN members, 3 others, 4 territories)',countries.length,200);
-check('countries drawn as part of another: not listed, and the other one is',
-  MAP_MERGES.every(m=>!COUNTRY_NAMES[m.from]&&COUNTRY_NAMES[m.into]));
+const parts=Object.keys(COUNTRY_PARTS), wholes=Object.values(COUNTRY_PARTS).map(p=>p.of);
+check('parts of a country: none is a listed country itself',!parts.some(n=>countries.includes(n)),parts.filter(n=>countries.includes(n)).join());
+check('parts of a country: the country is a listed one',!strangers(wholes).length,strangers(wholes).join());
 eq('countries across continents',Object.values(CONTINENT_COUNTRIES).flat().length,countries.length);
 for (const [k,l] of [['continents',Object.values(CONTINENT_COUNTRIES).flat()],['HDI tiers',ranked],...Object.entries(WORLD_REGIONS)])
   check(`${k}: every name is a country, once`,!strangers(l).length&&!repeats(l).length,[...strangers(l),...repeats(l)].join());
@@ -223,13 +224,12 @@ eq('low HDI',HDI_TIERS['Low'].length,25);
 eq('without an HDI level',countries.filter(n=>!ranked.includes(n)).sort().join(', '),
   'Falkland Is., Greenland, Kosovo, Monaco, New Caledonia, North Korea, Puerto Rico, Taiwan, Vatican City');
 // The checkbox that leaves out small islands and city-states
-const without=(l)=>l.filter(n=>!SMALL_COUNTRIES.includes(n)).length;
 check('small countries: every name is a country, once',!strangers(SMALL_COUNTRIES).length&&!repeats(SMALL_COUNTRIES).length,
   [...strangers(SMALL_COUNTRIES),...repeats(SMALL_COUNTRIES)].join());
 eq('small countries',SMALL_COUNTRIES.length,35);
-eq('countries without the small ones',without(countries),165);
-eq('HDI countries without the small ones',without(ranked),159);
-eq('the same by continent',Object.entries(CONTINENT_COUNTRIES).map(([k,l])=>`${k} ${without(l)}`).join(', '),
+eq('countries without the small ones',withoutSmall(countries).length,165);
+eq('HDI countries without the small ones',withoutSmall(ranked).length,159);
+eq('the same by continent',Object.entries(CONTINENT_COUNTRIES).map(([k,l])=>`${k} ${withoutSmall(l).length}`).join(', '),
   'africa 49, asia 45, europe 39, north_america 16, south_america 13, oceania 3');
 for (const [k,l] of Object.entries(CITY_QUIZZES))
   check(`${k}: no repeated names`,new Set(l.map(c=>c.name)).size===l.length);
@@ -241,6 +241,23 @@ for (const id of ['general','mountains','rivers','deserts','bodies_of_water','re
   check(`first semester id "${id}" still exists`,ids.includes(id));
 // Those with subs are menus, and only quizzes have scores.
 check('"hdi" is a quiz, not its menu',!CATEGORIES.some(c=>c.id==='hdi'&&c.subs));
+
+console.log('\n--- COUNTRIES ON THE MAP ---');
+// Features as world-atlas has them. Some have no id.
+const counts=(name,id,want)=>eq(`${name} counts as`,countryOf({id,properties:{name}}),want);
+counts('Afghanistan','004','Afghanistan');
+counts('Kosovo',undefined,'Kosovo');
+counts('Somaliland',undefined,'Somalia');
+counts('N. Cyprus',undefined,'Cyprus');
+counts('Hong Kong','344','China');
+counts('Macao','446','China');
+counts('Åland','248','Finland');
+counts('Palestine','275','Israel');
+counts('Guam','316',null);
+eq('no feature counts as',countryOf(null),null);
+eq('a shortened name in full',countryName('Dem. Rep. Congo'),'Democratic Republic of the Congo');
+eq('a name that is not shortened',countryName('Chad'),'Chad');
+check('every shortened name is a country',!strangers(Object.keys(COUNTRY_FULL_NAMES)).length,strangers(Object.keys(COUNTRY_FULL_NAMES)).join());
 
 console.log('\n--- CITIES: the nearest dot is the right one ---');
 // Screen pixels per degree at which a dot 48 px away is still clickable.

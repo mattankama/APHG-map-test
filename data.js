@@ -12,7 +12,7 @@
 // (Greenland, New Caledonia, Puerto Rico, Falkland Islands).
 //
 // The State of Palestine (275) is not listed, although UN M49 and UNDP list it.
-// That is the site owner's choice, not a source's. See MAP_MERGES.
+// That is the site owner's choice, not a source's. See COUNTRY_PARTS.
 // -----------------------------------------------------------
 const COUNTRY_NAMES = {
   4: "Afghanistan", 8: "Albania", 12: "Algeria", 24: "Angola", 32: "Argentina",
@@ -66,21 +66,6 @@ const COUNTRY_NAMES = {
   // Not an ISO code: Kosovo has none, so the map finds it by name.
   983: "Kosovo"
 };
-
-// Friendly lookup by name → ISO code (built dynamically)
-const COUNTRY_CODES = {};
-for (const [code, name] of Object.entries(COUNTRY_NAMES)) {
-  COUNTRY_CODES[name] = Number(code);
-}
-
-// Complete ID lookup map (supports numeric, 3-digit zero-padded, and string IDs)
-const COUNTRY_BY_ID = {};
-for (const [code, name] of Object.entries(COUNTRY_NAMES)) {
-  const num = Number(code);
-  COUNTRY_BY_ID[code] = name;
-  COUNTRY_BY_ID[num] = name;
-  COUNTRY_BY_ID[String(num).padStart(3, "0")] = name;
-}
 
 // -----------------------------------------------------------
 // Continent → country name groupings (for sub-category quizzes)
@@ -192,12 +177,23 @@ const MAP_ADDITIONS = [{
   }
 }];
 
-// Countries on the 1:50m map that are drawn, and scored, as part of another: all
-// the land of `from` joins `into`, with no border between them.
+// Separate on the 1:50m map, but scored as part of another country. The keys are
+// the atlas's own names.
+//   of        the country they count as, as in COUNTRY_NAMES
+//   noBorder  all their land joins that country's, with no border between them.
+//             The map finds both by name, so `of` has to be the atlas's name too.
+//             The others are still drawn separately.
 //
-// The West Bank and Gaza as part of Israel is the site owner's choice. Natural
-// Earth, the UN and UNDP all show them as Palestinian territory.
-const MAP_MERGES = [{ from: "275", into: "376" }];
+// The first five are part of a listed country in UN M49.
+//
+// "Palestine" is the West Bank and Gaza. Having them as part of Israel is the site
+// owner's choice, not a source's. Natural Earth, the UN and UNDP all show them as
+// Palestinian territory.
+const COUNTRY_PARTS = {
+  "Somaliland": { of: "Somalia" }, "N. Cyprus": { of: "Cyprus" },
+  "Hong Kong": { of: "China" }, "Macao": { of: "China" }, "Åland": { of: "Finland" },
+  "Palestine": { of: "Israel", noBorder: true },
+};
 
 // -----------------------------------------------------------
 // Point-based quiz data

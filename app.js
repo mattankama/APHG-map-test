@@ -67,14 +67,6 @@ function thePlace(item) {
   return /^(Siberia|Lake )/.test(name) ? name : `the ${name}`;
 }
 
-// The map data shortens these to fit on small maps.
-const COUNTRY_FULL_NAMES = {
-  "Bosnia and Herz.": "Bosnia and Herzegovina", "Central African Rep.": "Central African Republic",
-  "Dem. Rep. Congo": "Democratic Republic of the Congo", "Dominican Rep.": "Dominican Republic",
-  "Eq. Guinea": "Equatorial Guinea", "Falkland Is.": "Falkland Islands", "Solomon Is.": "Solomon Islands",
-};
-const countryName = (name) => COUNTRY_FULL_NAMES[name] || name;
-
 const REGION_NAMES = {
   "Middle East": "the Middle East", "Caribbean": "the Caribbean", "Former USSR": "the former USSR",
 };
@@ -99,7 +91,7 @@ const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seven
 const SMALL_KEY = "mapstudy_small_countries";
 let includeSmall = localStorage.getItem(SMALL_KEY) !== "no";
 
-const asked = (names) => (includeSmall ? names : names.filter((n) => !SMALL_COUNTRIES.includes(n)));
+const asked = (names) => (includeSmall ? names : withoutSmall(names));
 const asksCountries = (cat) => cat.type === "country" || cat.type === "hdi";
 
 // With the small ones, and as the checkbox has it
@@ -110,18 +102,6 @@ const countryNames = (cat) => asked(allCountries(cat));
 // ------------------------------------------------------------
 // Countries and states on the map
 // ------------------------------------------------------------
-
-// Drawn separately by the atlas, but part of a listed country in UN M49.
-const PART_OF = {
-  "Somaliland": "Somalia", "N. Cyprus": "Cyprus", "Hong Kong": "China", "Macao": "China", "Åland": "Finland",
-};
-
-function countryOf(feature) {
-  if (!feature) return null;
-  const { name } = feature.properties;
-  return PART_OF[name] || COUNTRY_BY_ID[Number(feature.id)] || (name in COUNTRY_CODES ? name : null);
-}
-
 const countryFeatures = new Map(); // name -> features, the main one first
 const stateFeatures = new Map();   // name -> feature
 
@@ -133,7 +113,7 @@ function indexFeatures() {
     countryFeatures.get(name).push(f);
   }
   // The atlas draws Australia as two: itself, and an islet with the same code.
-  const rank = (f) => (PART_OF[f.properties.name] ? 0 : MapView.wholeSize(f));
+  const rank = (f) => (COUNTRY_PARTS[f.properties.name] ? 0 : MapView.wholeSize(f));
   for (const features of countryFeatures.values()) features.sort((a, b) => rank(b) - rank(a));
   for (const f of MapView.features("us")) stateFeatures.set(f.properties.name, f);
 }
@@ -1429,8 +1409,10 @@ async function init() {
       d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json"),
       d3.json("https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json"),
     ]);
+    const merges = Object.entries(COUNTRY_PARTS).filter(([, part]) => part.noBorder)
+      .map(([from, part]) => ({ from, into: part.of }));
     MapView.init($("stage"), {
-      world, us, additions: MAP_ADDITIONS, merges: MAP_MERGES,
+      world, us, additions: MAP_ADDITIONS, merges,
       includeState: (name) => !OUTSIDE_THE_STATES.has(name),
     });
   } catch (error) {

@@ -13,7 +13,7 @@ const linesWith = (text, pattern) => text.split("\n").filter((l) => pattern.test
 const css = noComments(read("style.css"));
 const rules = css.slice(css.indexOf("}") + 1); // everything after the :root block
 const html = noComments(read("index.html"));
-const js = { "app.js": noComments(read("app.js")), "map.js": noComments(read("map.js")) };
+const js = Object.fromEntries(["countries.js", "app.js", "map.js"].map((f) => [f, noComments(read(f))]));
 const RAW_COLOR = /#[0-9a-f]{3,8}\b(?![-\w])|\b(?:rgba?|hsla?)\(/i;
 
 check("style.css starts with its one :root block", css.trim().startsWith(":root") && !/:root/.test(rules) ? [] : ["move color variables into the first block"]);
