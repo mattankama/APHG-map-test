@@ -1,0 +1,41 @@
+# zones.js and outlines.js are generated, but the site loads them and there is
+# no build step. Keep them in the repo.
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Python, for serve.py and tools/
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Node. The app and its tests need no packages.
+node_modules/
+npm-debug.log*
+
+# Class materials. They aren't ours to publish.
+*.pdf
+
+# Downloads for tools/trace_places.py and tools/trace_zones.py. Each script's
+# docstring says where to get them.
+ne_10m_*.geojson
+countries-50m.json
+
+# Check images that tools/trace_zones.py writes to its overlay folder
+*-grid.png
+*-compare.png
+
+# Logs and secrets
+*.log
+.env
+.env.*
+
+# Personal Claude Code settings
+.claude/settings.local.json
+CLAUDE.local.md

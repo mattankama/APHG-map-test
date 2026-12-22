@@ -1,0 +1,368 @@
+const fs=require('fs');
+// These are plain browser scripts, so load them as globals.
+for (const f of ['outlines.js','data.js','zones.js','geometry.js'])
+  (0,eval)(fs.readFileSync(__dirname+'/'+f,'utf8').replace(/^const /gm,'var '));
+const find=(cat,n)=>POINT_QUIZZES[cat].find(x=>x.name===n);
+let fails=0;
+function chk(cat,name,label,lat,lng,want){
+  const it=find(cat,name);
+  // Every ocean point tested here is on open water.
+  const got = hitsPlace(it,lat,lng,true);
+  const ok = got===want;
+  if(!ok) fails++;
+  console.log(`${ok?'  ok':'FAIL'}  ${name.padEnd(30)} ${label.padEnd(28)} want=${want?'IN ':'OUT'} got=${got?'IN ':'OUT'}`);
+}
+console.log('--- RIVERS: points that are genuinely ON the river ---');
+chk('rivers','Nile','Cairo',30.05,31.23,true);
+chk('rivers','Nile','Khartoum',15.6,32.53,true);
+chk('rivers','Nile','Jinja, Uganda (source)',0.43,33.2,true);
+chk('rivers','Nile','Aswan',24.09,32.9,true);
+chk('rivers','Nile','Lagos (not the Nile)',6.5,3.4,false);
+chk('rivers','Nile','Dongola, on the bend',19.2,30.5,true);
+chk('rivers','Congo','Lualaba, near its source',-10.0,25.9,true);
+chk('rivers','Mississippi','Minneapolis',44.98,-93.27,true);
+chk('rivers','Mississippi','New Orleans',29.95,-90.07,true);
+chk('rivers','Mississippi','St. Louis',38.63,-90.2,true);
+chk('rivers','Mississippi','Denver (not the Miss.)',39.7,-105.0,false);
+chk('rivers','Amazon','Manaus',-3.13,-60.02,true);
+chk('rivers','Amazon','Iquitos',-3.75,-73.25,true);
+chk('rivers','Amazon','mouth at Marajo',-0.5,-50.0,true);
+chk('rivers','Danube','Vienna',48.21,16.37,true);
+chk('rivers','Danube','Budapest',47.5,19.04,true);
+chk('rivers','Danube','Belgrade',44.82,20.46,true);
+chk('rivers','Danube','Black Sea delta',45.15,29.65,true);
+chk('rivers','Rhine','Cologne',50.94,6.96,true);
+chk('rivers','Rhine','Basel',47.56,7.59,true);
+chk('rivers','Rhine','Rotterdam',51.9,4.1,true);
+chk('rivers','Yangtze','Shanghai',31.23,121.47,true);
+chk('rivers','Yangtze','Wuhan',30.58,114.3,true);
+chk('rivers','Yangtze','Chongqing',29.56,106.55,true);
+chk('rivers','Yellow','Lanzhou',36.06,103.8,true);
+chk('rivers','Yellow','Jinan',36.67,116.98,true);
+chk('rivers','Ganges','Varanasi',25.32,83.0,true);
+chk('rivers','Ganges','Patna',25.6,85.14,true);
+chk('rivers','Congo','Kinshasa',-4.3,15.3,true);
+chk('rivers','Congo','Kisangani',0.52,25.2,true);
+chk('rivers','Indus','Sukkur',27.7,68.85,true);
+chk('rivers','Indus','Karachi delta',24.1,67.5,true);
+chk('rivers','Seine','Paris',48.86,2.35,true);
+chk('rivers','Seine','Rouen',49.44,1.1,true);
+chk('rivers','Seine','Marseille (not the Seine)',43.3,5.4,false);
+
+// The home map and the answers draw these lines, so they can't cut corners.
+for (const [n,line] of Object.entries(COURSES)) {
+  const long=Math.max(...line.slice(1).map((b,i)=>haversine(...line[i],...b)));
+  check(`${n}: drawn as a real course`,line.length>25&&long<350,`${line.length} points, one ${Math.round(long)} km from the next`);
+}
+
+console.log('\n--- MOUNTAINS ---');
+chk('mountains','Andes','Aconcagua (Argentina)',-32.65,-70.01,true);
+chk('mountains','Andes','Quito (Ecuador)',-0.18,-78.47,true);
+chk('mountains','Andes','La Paz (Bolivia)',-16.5,-68.15,true);
+chk('mountains','Andes','Patagonia south',-51.0,-73.0,true);
+chk('mountains','Andes','Colombia north',10.5,-73.0,true);
+chk('mountains','Andes','Rio de Janeiro (not Andes)',-22.9,-43.2,false);
+chk('mountains','Himalayas','Everest',27.99,86.93,true);
+chk('mountains','Himalayas','Nanga Parbat',35.24,74.59,true);
+chk('mountains','Urals','Yekaterinburg',56.8,60.6,true);
+chk('mountains','Urals','polar Urals',67.0,65.0,true);
+chk('mountains','Alps','Mont Blanc',45.83,6.86,true);
+chk('mountains','Alps','Innsbruck',47.27,11.4,true);
+chk('mountains','Atlas','Toubkal (Morocco)',31.06,-7.92,true);
+chk('mountains','Atlas','Tell Atlas (Algeria)',36.4,2.5,true);
+chk('mountains','Atlas','Saharan Atlas (Ain Sefra)',32.75,-0.58,true);
+chk('mountains','Atlas','Timimoun (in the Sahara)',29.26,0.23,false);
+chk('mountains','Andes','foothills in Bolivia',-18.5,-64.5,true);
+chk('mountains','Andes','Buenos Aires (not Andes)',-34.6,-58.4,false);
+chk('mountains','Pyrenees','Andorra',42.55,1.55,true);
+chk('mountains','Caucasus','Elbrus',43.35,42.44,true);
+chk('mountains','Altay','Belukha',49.8,86.6,true);
+
+console.log('\n--- DESERTS / REGIONS ---');
+chk('deserts','Sahara','Mauritania west',21.0,-11.0,true);
+chk('deserts','Sahara','Egypt east',25.0,29.0,true);
+chk('deserts','Sahara','central Algeria',25.0,5.0,true);
+chk('deserts','Sahara','Lagos (Sahel/coast)',6.5,3.4,false);
+chk('deserts','Sahel','Niamey, Niger',13.5,2.1,true);
+chk('deserts','Sahara','Niamey (Sahel)',13.5,2.1,false);
+chk('deserts','Sahara','Kano, Nigeria',12.0,8.5,false);
+chk('deserts','Sahel','Khartoum area',15.5,32.5,true);
+chk('deserts','Gobi','south Mongolia',43.5,105.0,true);
+chk('deserts','Kalahari','Botswana',-23.5,23.0,true);
+chk('deserts','Great Sandy Desert Australia','WA interior',-21.0,124.0,true);
+chk('deserts','Siberia','Yakutsk',62.0,129.7,true);
+
+// The shapes themselves, which the home map draws. Unlike a click, no slack.
+function drawn(name,label,lat,lng,want){
+  const got=isInOutline(lat,lng,find('deserts',name).outline);
+  check(`${name.padEnd(30)} ${label.padEnd(28)} drawn=${want?'IN ':'OUT'}`,got===want);
+}
+drawn('Sahara','Tamanrasset, Algeria',22.8,5.5,true);
+drawn('Sahara','Ghardaia, north Algeria',32.5,3.7,true);
+drawn('Sahara','Siwa, Egypt',29.2,25.5,true);
+drawn('Sahara','Bend of the Niger',17.2,-1.5,true);
+drawn('Sahara','Niamey (Sahel)',13.5,2.1,false);
+drawn('Sahara','South Sudan',9.7,31.6,false);
+drawn('Sahara','Sinai',29.5,33.8,false);
+drawn('Sahara','Algiers',36.7,3.0,false);
+drawn('Sahel','Niamey, Niger',13.5,2.1,true);
+drawn('Sahel','Mopti, Mali',14.5,-4.2,true);
+drawn('Sahel',"N'Djamena, Chad",12.1,15.0,true);
+drawn('Sahel','Kassala, Sudan',15.45,36.4,true);
+drawn('Sahel','Nubian Desert',20.0,33.0,false);
+drawn('Sahel','Abuja, Nigeria',9.1,7.5,false);
+drawn('Sahel','Addis Ababa',9.0,38.7,false);
+drawn('Gobi','Dalanzadgad, Mongolia',43.6,104.4,true);
+drawn('Gobi','Erenhot, China',43.6,112.0,true);
+drawn('Gobi','Ulaanbaatar',47.9,106.9,false);
+drawn('Gobi','Taklamakan Desert',39.0,83.0,false);
+drawn('Gobi','Hami',42.8,93.5,false);
+drawn('Kalahari','Central Kalahari reserve',-22.5,23.5,true);
+drawn('Kalahari','Tsabong, Botswana',-26.0,22.4,true);
+drawn('Kalahari','Etosha, Namibia',-18.8,16.0,false);
+drawn('Kalahari','Johannesburg',-26.2,28.0,false);
+drawn('Great Sandy Desert Australia','Percival Lakes',-21.3,125.0,true);
+drawn('Great Sandy Desert Australia','Alice Springs',-23.7,133.9,false);
+
+console.log('\n--- BODIES OF WATER ---');
+chk('bodies_of_water','Arabian Sea','open Arabian Sea',15.0,64.0,true);
+chk('bodies_of_water','Arabian Sea','off Kerala, India',9.5,75.3,true);
+chk('bodies_of_water','Arabian Sea','equatorial Indian Ocean',-1.0,60.0,false);
+chk('bodies_of_water','Bay of Bengal','open bay',15.0,88.0,true);
+chk('bodies_of_water','Bay of Bengal','inland India (Deccan)',17.0,78.5,false);
+chk('bodies_of_water','Mediterranean Sea','off Barcelona',41.0,3.0,true);
+chk('bodies_of_water','Mediterranean Sea','Adriatic Sea',43.0,15.5,true);
+chk('bodies_of_water','Mediterranean Sea','off Beirut',33.9,35.0,true);
+chk('bodies_of_water','Mediterranean Sea','on the coast at Naples',40.9,14.3,true);
+chk('bodies_of_water','Mediterranean Sea','Black Sea',43.0,31.0,false);
+chk('bodies_of_water','Mediterranean Sea','Ankara',39.9,32.8,false);
+chk('bodies_of_water','Black Sea','off Odesa',45.5,31.0,true);
+chk('bodies_of_water','Black Sea','Sea of Azov',46.0,36.5,true);
+chk('bodies_of_water','Red Sea','off Jeddah',21.5,38.5,true);
+chk('bodies_of_water','Red Sea','Khartoum',15.6,32.5,false);
+chk('bodies_of_water','Persian Gulf','off Kuwait',29.0,48.8,true);
+chk('bodies_of_water','Persian Gulf','Riyadh',24.7,46.7,false);
+chk('bodies_of_water','South China Sea','Gulf of Thailand',10.0,101.0,true);
+chk('bodies_of_water','South China Sea','east of the Philippines',12.0,127.0,false);
+chk('bodies_of_water','Caribbean Sea','off Jamaica',17.0,-77.0,true);
+chk('bodies_of_water','Caribbean Sea','Pacific off Costa Rica',8.0,-86.5,false);
+chk('bodies_of_water','Baltic Sea','Gulf of Bothnia',62.0,19.5,true);
+chk('bodies_of_water','Baltic Sea','Oslo',59.9,10.75,false);
+chk('bodies_of_water','Bering Sea','west of the Date Line',58.0,175.0,true);
+chk('bodies_of_water','Bering Sea','east of the Date Line',58.0,-172.0,true);
+chk('bodies_of_water','Great Lakes','Lake Superior',47.7,-87.5,true);
+chk('bodies_of_water','Great Lakes','Chicago',41.9,-87.7,true);
+chk('bodies_of_water','Great Lakes','Minneapolis',45.0,-93.3,false);
+chk('bodies_of_water','Lake Chad','a little off, 100 km',12.6,15.4,true);
+
+console.log('\n--- OCEANS ---');
+chk('general','Pacific Ocean','off Japan',35.0,150.0,true);
+chk('general','Pacific Ocean','either side of the Date Line',10.0,-179.5,true);
+chk('general','Pacific Ocean','either side of the Date Line',10.0,179.5,true);
+chk('general','Pacific Ocean','Philippine Sea',20.0,130.0,true);
+chk('general','Pacific Ocean','off Florida',28.0,-78.0,false);
+chk('general','Pacific Ocean','Gulf of Mexico',25.0,-90.0,false);
+chk('general','Atlantic Ocean','off Florida',28.0,-78.0,true);
+chk('general','Atlantic Ocean','Gulf of Mexico',25.0,-90.0,true);
+chk('general','Atlantic Ocean','North Sea',56.0,3.0,true);
+chk('general','Atlantic Ocean','off Chile',-35.0,-76.0,false);
+chk('general','Atlantic Ocean','Mediterranean Sea',35.0,18.0,false);
+chk('general','Indian Ocean','south of Sri Lanka',0.0,80.0,true);
+chk('general','Indian Ocean','Arabian Sea',15.0,64.0,true);
+chk('general','Indian Ocean','off Japan',25.0,140.0,false);
+chk('general','Arctic Ocean','North Pole',89.5,100.0,true);
+chk('general','Arctic Ocean','Barents Sea',73.0,40.0,true);
+chk('general','Arctic Ocean','off Iceland, south',61.0,-20.0,false);
+for (const it of [...POINT_QUIZZES.general,...POINT_QUIZZES.bodies_of_water,...POINT_QUIZZES.deserts].filter(p=>p.lng!==undefined))
+  check(`${it.name}: the gold dot is on a right answer`,hitsPlace(it,it.lat,it.lng,true));
+// A place left out of outlines.js would stop the quiz on the first click.
+for (const it of Object.values(POINT_QUIZZES).flat().filter(p=>p.type==='area'||p.type==='ocean'))
+  check(`${it.name}: has an outline`,Boolean(it.outline)&&it.outline.every(r=>r.length>2));
+
+console.log('\n--- TIGRIS / EUPHRATES (must not accept each other) ---');
+chk('bodies_of_water','Tigris River','Mosul',36.34,43.13,true);
+chk('bodies_of_water','Tigris River','Baghdad',33.31,44.36,true);
+chk('bodies_of_water','Tigris River','Raqqa (on the Euphrates)',35.95,39.00,false);
+chk('bodies_of_water','Euphrates River','Raqqa',35.95,39.00,true);
+chk('bodies_of_water','Euphrates River','Ramadi',33.42,43.30,true);
+chk('bodies_of_water','Euphrates River','Mosul (on the Tigris)',36.34,43.13,false);
+
+// ---------------------------------------------------------------
+// Spring semester
+// ---------------------------------------------------------------
+function check(label,ok,detail=''){
+  if(!ok) fails++;
+  console.log(`${ok?'  ok':'FAIL'}  ${label}${ok||!detail?'':'  '+detail}`);
+}
+const eq=(label,got,want)=>check(`${label} = ${want}`,got===want,`got ${got}`);
+
+console.log('\n--- COUNTS (against the study guides) ---');
+eq('megacities',CITY_QUIZZES.megacities.length,35);
+eq('must-know cities',CITY_QUIZZES.must_know.length,21);
+eq('pilgrimage sites',CITY_QUIZZES.pilgrimage.length,9);
+eq('US cities',CITY_QUIZZES.us_cities.length,31);
+eq('chokepoints',CHOKEPOINTS.length,14);
+eq('climate zones',ZONE_MAPS.climate.zones.length,13);
+eq('agriculture types',ZONE_MAPS.agriculture.zones.length,12);
+const countries=Object.values(COUNTRY_NAMES), ranked=Object.values(HDI_TIERS).flat();
+const strangers=(l)=>l.filter(n=>!countries.includes(n)), repeats=(l)=>l.filter((n,i)=>l.indexOf(n)!==i);
+eq('countries (193 UN members, 4 others, 4 territories)',countries.length,201);
+eq('countries across continents',Object.values(CONTINENT_COUNTRIES).flat().length,countries.length);
+for (const [k,l] of [['continents',Object.values(CONTINENT_COUNTRIES).flat()],['HDI tiers',ranked],...Object.entries(WORLD_REGIONS)])
+  check(`${k}: every name is a country, once`,!strangers(l).length&&!repeats(l).length,[...strangers(l),...repeats(l)].join());
+// UNDP Human Development Report 2026, Statistical Annex, Table 1. It has 82
+// in the top tier; Hong Kong is the one the map counts as part of China.
+eq('HDI countries',ranked.length,192);
+eq('very high HDI',HDI_TIERS['Very High'].length,81);
+eq('high HDI',HDI_TIERS['High'].length,45);
+eq('medium HDI',HDI_TIERS['Medium'].length,41);
+eq('low HDI',HDI_TIERS['Low'].length,25);
+eq('without an HDI level',countries.filter(n=>!ranked.includes(n)).sort().join(', '),
+  'Falkland Is., Greenland, Kosovo, Monaco, New Caledonia, North Korea, Puerto Rico, Taiwan, Vatican City');
+// The checkbox that leaves out small islands and city-states
+const without=(l)=>l.filter(n=>!SMALL_COUNTRIES.includes(n)).length;
+check('small countries: every name is a country, once',!strangers(SMALL_COUNTRIES).length&&!repeats(SMALL_COUNTRIES).length,
+  [...strangers(SMALL_COUNTRIES),...repeats(SMALL_COUNTRIES)].join());
+eq('small countries',SMALL_COUNTRIES.length,35);
+eq('countries without the small ones',without(countries),166);
+eq('HDI countries without the small ones',without(ranked),160);
+eq('the same by continent',Object.entries(CONTINENT_COUNTRIES).map(([k,l])=>`${k} ${without(l)}`).join(', '),
+  'africa 49, asia 46, europe 39, north_america 16, south_america 13, oceania 3');
+for (const [k,l] of Object.entries(CITY_QUIZZES))
+  check(`${k}: no repeated names`,new Set(l.map(c=>c.name)).size===l.length);
+const ids=CATEGORIES.flatMap(c=>[c.id,...(c.subs||[]).map(x=>x.id)]);
+check('category ids are unique',new Set(ids).size===ids.length);
+// Best scores are stored under these ids. Losing one loses somebody's score.
+for (const id of ['general','mountains','rivers','deserts','bodies_of_water','regions','us_states','hdi',
+  'countries_all','countries_africa','countries_asia','countries_europe','countries_na','countries_sa','countries_oceania'])
+  check(`first semester id "${id}" still exists`,ids.includes(id));
+// Those with subs are menus, and only quizzes have scores.
+check('"hdi" is a quiz, not its menu',!CATEGORIES.some(c=>c.id==='hdi'&&c.subs));
+
+console.log('\n--- CITIES: the nearest dot is the right one ---');
+// Screen pixels per degree at which a dot 48 px away is still clickable.
+const flat=(c)=>[c.lng*Math.cos(toRad(c.lat))*10,-c.lat*10];
+for (const [k,l] of Object.entries(CITY_QUIZZES)) {
+  const dots=l.map(flat);
+  const off=l.filter((c,i)=>nearestDot(dots,dots[i][0]+1,dots[i][1]+1,48)!==i).map(c=>c.name);
+  // At 10 px per degree only true neighbors (under 0.3 degrees apart) may collide.
+  check(`${k}: a click beside each dot picks that dot`,off.length===0,off.join(', '));
+}
+eq('a click far from every dot picks nothing',nearestDot([[0,0],[100,0]],50,400,48),-1);
+
+console.log('\n--- CHOKEPOINTS ---');
+const cp=(n)=>CHOKEPOINTS.find(c=>c.name===n);
+const WORLD_PX=28, ZOOMED_PX=3; // km per screen pixel: whole world, and zoomed in
+function strait(name,label,lat,lng,px,want){
+  if(!cp(name)) return check(`${name} exists`,false);
+  const got=hitsWaterway(cp(name),CHOKEPOINTS,lat,lng,px);
+  check(`${name.padEnd(26)} ${label.padEnd(34)} want=${want?'IN ':'OUT'}`,got===want);
+}
+strait('Dover Strait','Dover, whole world',51.0,1.45,WORLD_PX,true);
+strait('Dover Strait','west end of the Channel',49.2,-4.5,WORLD_PX,false);
+strait('Dover Strait','mid Channel, zoomed in',50.0,-1.5,ZOOMED_PX,false);
+strait('English Channel','at Dover',51.0,1.45,WORLD_PX,true);
+strait('English Channel','off Cherbourg',50.0,-1.6,ZOOMED_PX,true);
+strait('Bosphorus & Dardanelles','Istanbul',41.1,29.05,ZOOMED_PX,true);
+strait('Bosphorus & Dardanelles','Gallipoli',40.2,26.4,ZOOMED_PX,true);
+strait('Bosphorus & Dardanelles','Kerch',45.3,36.5,WORLD_PX,false);
+strait('Kerch Strait','Istanbul',41.1,29.05,WORLD_PX,false);
+strait('Suez Canal','Ismailia',30.6,32.27,ZOOMED_PX,true);
+strait('Suez Canal','Bab el-Mandeb',12.6,43.3,WORLD_PX,false);
+strait('Bab el-Mandeb Strait','Perim Island',12.65,43.4,ZOOMED_PX,true);
+strait('Strait of Hormuz','Musandam',26.4,56.5,ZOOMED_PX,true);
+strait('Strait of Hormuz','Bahrain (wrong end of the Gulf)',26.2,50.5,ZOOMED_PX,false);
+strait('Strait of Malacca','off Kuala Lumpur',2.9,101.0,ZOOMED_PX,true);
+strait('Taiwan Strait','Penghu',23.6,119.4,ZOOMED_PX,true);
+strait('Taiwan Strait','Strait of Malacca',2.9,101.0,WORLD_PX,false);
+strait('Panama Canal','Gatun Lake',9.2,-79.9,ZOOMED_PX,true);
+strait('Bering Strait','Diomede Islands',65.77,-169.0,ZOOMED_PX,true);
+strait('Northwest Passage','Lancaster Sound',74.2,-84.0,ZOOMED_PX,true);
+strait('Danish Straits','Oresund, Copenhagen',55.7,12.7,ZOOMED_PX,true);
+strait('Strait of Gibraltar','Tarifa',36.0,-5.6,ZOOMED_PX,true);
+
+console.log('\n--- CLIMATE AND AGRICULTURE ZONES (class PDF) ---');
+const grids={}; for (const k in ZONE_MAPS) grids[k]=decodeZoneGrid(ZONE_MAPS[k].grid);
+for (const k in grids) check(`${k}: grid is 360 rows of 720 cells`,grids[k].length===360&&grids[k].every(r=>r.length===720));
+function zone(map,id,label,lat,lng,want=true){
+  const got=zonesNear(grids[map],lat,lng).map(i=>ZONE_MAPS[map].zones[i].id);
+  check(`${id.padEnd(22)} ${label.padEnd(30)} want=${want?'IN ':'OUT'}`,got.includes(id)===want,`found ${got.join(', ')||'nothing'}`);
+}
+zone('climate','arid','central Sahara',24,8);
+zone('climate','arid','Alice Springs',-23.7,133.9);
+zone('climate','tropical_rainy','Manaus, Amazon',-3.1,-60);
+zone('climate','tropical_rainy','central Borneo',0.5,114);
+zone('climate','tropical_wet_dry','Brasilia',-15.8,-47.9);
+zone('climate','tropical_wet_dry','Flores, Indonesia',-8.6,121);
+zone('climate','semiarid','Niamey, Sahel',13.5,2.1);
+zone('climate','dry_summer','southern Italy',40,16.3);
+zone('climate','dry_summer','Los Angeles',34.1,-118.2);
+zone('climate','humid_subtropical','Atlanta',33.75,-84.4);
+zone('climate','marine_west','London',51.5,-0.1);
+zone('climate','marine_west','Zagreb, Croatia',45.8,16);
+zone('climate','marine_west','Tierra del Fuego',-54.3,-68.5);
+zone('climate','humid_cont_warm','Chicago',41.9,-87.7);
+zone('climate','humid_cont_cool','Moscow',55.8,37.6);
+zone('climate','subarctic','Yakutsk, Siberia',62,129.7);
+zone('climate','arctic','north coast of Alaska',70.5,-153);
+zone('climate','ice_cap','central Greenland',73,-40);
+zone('climate','highland','Tibet',32,88);
+zone('climate','arid','Amazon is not arid',-3.1,-60,false);
+zone('climate','tropical_rainy','Sahara is not rainy',24,8,false);
+eq('mid-Pacific has no zone',zonesNear(grids.climate,-30,-130).length,0);
+zone('agriculture','pastoral_nomadism','Sahara',21,8);
+zone('agriculture','shifting_cultivation','Amazon',-5,-62);
+zone('agriculture','wet_rice','Guangdong, China',23.5,113.5);
+zone('agriculture','not_wet_rice','central India',22,77);
+zone('agriculture','mixed_crop','Iowa',42,-93.5);
+zone('agriculture','dairy','Wisconsin',44.5,-89.5);
+zone('agriculture','grain','Kansas',38.5,-98.5);
+zone('agriculture','grain','North Dakota',47.5,-100);
+zone('agriculture','livestock_ranching','Patagonia',-45,-69);
+zone('agriculture','livestock_ranching','Australian interior',-26,140);
+zone('agriculture','mediterranean','southern Italy',40,16.3);
+zone('agriculture','little_none','northern Canada',66,-105);
+zone('agriculture','wet_rice','Iowa is not wet rice',42,-93.5,false);
+
+console.log('\n--- US CROPS ---');
+const wheat=new Set([...Object.keys(US_CROPS.winter_wheat.states),...Object.keys(US_CROPS.spring_wheat.states)]);
+eq('top corn states',Object.keys(US_CROPS.corn.states).length,10);
+eq('top wheat states',wheat.size,10);
+for (const [k,c] of Object.entries(US_CROPS)) {
+  const v=Object.values(c.states);
+  check(`${k}: largest first`,v.every((x,i)=>!i||x<=v[i-1]));
+}
+check('no state left out of Name the crop is a listed one',NOT_ASKED_ABOUT_CROPS.every(s=>!wheat.has(s)&&!(s in US_CROPS.corn.states)));
+check('near misses are left out of Name the crop',['Ohio','Oregon'].every(s=>NOT_ASKED_ABOUT_CROPS.includes(s)));
+
+console.log('\n--- HOME SCREEN MAPS ---');
+// What the home map highlights has to be a right answer: every 10th of the way
+// along each edge.
+for (const d of POINT_QUIZZES.deserts) {
+  const edge=d.outline.flatMap(o=>o.flatMap((a,i)=>Array.from({length:10},(_,n)=>
+    a.map((v,k)=>v+(o[(i+1)%o.length][k]-v)*n/10))));
+  const off=edge.filter(([lat,lng])=>!hitsPlace(d,lat,lng,false));
+  check(`${d.name}: what is highlighted is a right answer`,!off.length,`not at ${off[0]}`);
+}
+const regionsOf={};
+for (const [r,l] of Object.entries(WORLD_REGIONS)) for (const n of l) (regionsOf[n]=regionsOf[n]||[]).push(r);
+eq('regions with a color and a place for the name',Object.keys(REGION_LOOKS).sort().join(),Object.keys(WORLD_REGIONS).sort().join());
+// "Darker countries belong to two" is all the home map can say.
+const inThree=Object.keys(regionsOf).filter(n=>regionsOf[n].length>2);
+check('no country is in three regions',!inThree.length,inThree.join());
+const css=fs.readFileSync(__dirname+'/style.css','utf8');
+const shades=new Set(Object.values(regionsOf).map(([r,second])=>`--region-${(REGION_LOOKS[r]||{}).color}${second?'-dark':''}`));
+const noColor=[...shades].filter(v=>!css.includes(`${v}:`));
+check('every region color is in style.css',!noColor.length,noColor.join());
+const badSpots=Object.entries(REGION_LOOKS).filter(([,{at:[lng,lat]}])=>!(Math.abs(lng)<=180&&Math.abs(lat)<=85)).map(([n])=>n);
+check('region names are on the map',!badSpots.length,badSpots.join());
+// Names as us-atlas has them. A misspelled one would leave its state without a name.
+const NORTHEAST=['Connecticut','Delaware','District of Columbia','Maine','Maryland','Massachusetts','New Hampshire',
+  'New Jersey','New York','Pennsylvania','Rhode Island','Vermont'];
+const notStates=Object.keys(STATE_SPOTS).filter(n=>!NORTHEAST.includes(n));
+check('states named off the coast are real ones',!notStates.length,notStates.join());
+eq('waters the base map lacks',POINT_QUIZZES.bodies_of_water.filter(p=>p.inland).map(p=>p.name).sort().join(', '),
+  'Aral Sea, Great Lakes, Lake Chad, Lake Victoria');
+
+console.log(fails? `\n${fails} FAILURE(S)` : '\nAll checks passed.');
+process.exit(fails?1:0);

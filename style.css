@@ -1,0 +1,393 @@
+/* ============================================================
+   style.css — this app's own styles
+
+   Loaded after design-system/tokens.css and base.css, and built from
+   their variables. Raw colors belong only in the :root block below;
+   test_design.js fails if one appears anywhere else.
+   ============================================================ */
+
+:root {
+  /* Map colors. The design system has none, because it keeps color off
+     controls and cards; here color is data. The ones it does have are reused. */
+  --map-sea: var(--band-teal);
+  --map-waterline: #b4cece;
+  --map-graticule: #c9dcdc;
+  --map-land: var(--canvas);
+  --map-border: #cfc9c3;
+  --map-soft-border: rgba(255, 255, 255, .75);
+  --map-coast: #8f9c9a;
+  --map-deep-sea: #8fb9ba;
+  --map-deep-waterline: #7dabac;
+
+  /* Answer states */
+  --map-target: var(--accent-gold);
+  --map-correct: var(--band-forest);
+  --map-wrong: var(--error);
+  --map-correct-area: #aac0ae;
+  --map-wrong-area: #eab3a8;
+
+  /* Development levels, highest first */
+  --hdi-1: #33553c;
+  --hdi-2: #6f8f76;
+  --hdi-3: #aac0ae;
+  --hdi-4: #dfe8e0;
+
+  /* US crops */
+  --crop-corn: var(--accent-gold);
+  --crop-wheat: #c79a5a;
+  --crop-both: #8a9a5b;
+
+  /* World regions on the home map. Neighbors never share one, and the dark
+     shades are for countries in two regions. */
+  --region-gold: var(--accent-gold);
+  --region-gold-dark: #cfa03c;
+  --region-rose: #e6bfb1;
+  --region-rose-dark: #cc9180;
+  --region-brown: #dcc09a;
+  --region-brown-dark: #bd955c;
+  --region-sage: #aac0ae;
+  --region-violet: #c0b8d3;
+
+  /* Secondary text: 7:1 on white */
+  --ink-muted: #5c5650;
+
+  /* Roles the system has no token for */
+  --type-prompt: 400 28px/34px var(--font-serif);
+  --type-prompt-phone: 400 26px/32px var(--font-serif);
+  --type-meta: 400 14px/18px var(--font-sans);
+  --type-map-label: 400 15px/18px var(--font-sans);
+  --type-map-label-strong: 700 18px/22px var(--font-sans);
+  --type-map-water: italic 400 15px/18px var(--font-serif);
+  --type-map-water-strong: italic 400 19px/22px var(--font-serif);
+}
+
+/* The page itself never scrolls. #app fills the window, and whatever doesn't
+   fit scrolls inside it. */
+html { overflow: hidden; overscroll-behavior: none; }
+body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+[hidden] { display: none !important; }
+p, dl, dd, ul, h1, h2, h3 { margin: 0; }
+ul { padding: 0; list-style: none; }
+button { font: inherit; color: inherit; }
+h1:focus { outline: none; } /* focused by script when the screen changes */
+:is(a, button, input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.visually-hidden {
+  position: absolute; top: 0; /* or it sits below #app and makes the page 1px taller */
+  width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+#no-map { display: none; padding: 16px 24px; border-bottom: 1px solid var(--error); }
+.no-map #no-map { display: block; }
+.no-map #stage { visibility: hidden; }
+.icon {
+  flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.gold-rule {
+  width: var(--eyebrow-rule-width); height: var(--eyebrow-rule-height);
+  background: var(--ornament);
+}
+.swatch { flex: none; width: 18px; height: 18px; border-radius: var(--radius-xs); }
+
+/* ------------------------------------------------------------
+   Frame: a panel beside the map, or a bar above it
+   ------------------------------------------------------------ */
+#app {
+  flex: 1; min-height: 0; display: grid; overflow: hidden;
+  grid-template: "bar bar" auto "panel stage" minmax(0, 1fr) "panel key" auto / auto minmax(0, 1fr);
+}
+#app, #panel, #key { overscroll-behavior: none; }
+#bar { grid-area: bar; }
+#panel { grid-area: panel; width: 560px; overflow-y: auto; background: var(--surface-page); }
+#stage { grid-area: stage; position: relative; overflow: hidden; background: var(--map-sea); }
+#key { grid-area: key; overflow-y: auto; background: var(--map-sea); }
+
+[data-screen="menu"] #panel { width: 400px; }
+[data-screen="quiz"] #panel,
+#app:not([data-screen="quiz"]) #bar,
+#app:not([data-screen="quiz"]) #dock,
+#app:not([data-screen="home"]) #caption { display: none; }
+
+/* ------------------------------------------------------------
+   Buttons (design-system/components/Button.md)
+   ------------------------------------------------------------ */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: var(--button-padding); border: 1px solid; border-radius: var(--radius-xs);
+  font: var(--type-label); text-align: center; cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard);
+}
+.button:hover { text-decoration: none; }
+.button.touch { padding: var(--button-padding-touch); }
+.button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.button.primary:hover { background: var(--primary-pressed); border-color: var(--primary-pressed); }
+.button.secondary { background: transparent; border-color: var(--ink); color: var(--ink); }
+.button.secondary:hover { background: var(--ink-wash-8); }
+
+.text-button, .back {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0;
+  border: 0; background: none; font: var(--type-body); color: inherit; cursor: pointer;
+}
+.text-button:hover, .back:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* ------------------------------------------------------------
+   Home
+   ------------------------------------------------------------ */
+#home { display: flex; flex-direction: column; padding: 32px 40px; }
+#home .gold-rule { margin: 14px 0 24px; }
+#home section + section { margin-top: 20px; }
+
+.rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 16px; margin: 8px -8px 0; }
+.row {
+  display: flex; align-items: center; gap: 12px; padding: 7px 8px;
+  border-radius: var(--radius-md); color: var(--ink);
+}
+.row:hover { text-decoration: none; background: var(--canvas-tint); }
+.row.shown { background: var(--canvas-warm); }
+.row canvas { flex: none; width: 70px; height: 50px; border-radius: var(--radius-sm); background: var(--map-sea); }
+.row span { min-width: 0; display: flex; flex-direction: column; }
+.row strong { font: var(--type-body-strong); }
+.row small { font: var(--type-meta); color: var(--ink-muted); }
+
+/* On a plate, because each quiz puts something different behind it. Dragging
+   and scrolling go through to the map. */
+#caption:has(h2:empty) { display: none; }
+#caption {
+  position: absolute; right: 24px; bottom: 24px; width: 300px; padding: 16px 20px 20px;
+  background: var(--surface-card); border: 1px solid var(--border-hairline); border-radius: var(--radius-md);
+  pointer-events: none;
+}
+#caption h2 { font: var(--type-prompt); }
+#caption p { margin-top: 6px; }
+
+/* ------------------------------------------------------------
+   Choosing a mode or a continent
+   ------------------------------------------------------------ */
+#menu { display: flex; flex-direction: column; padding: 20px 40px 32px; }
+#menu .gold-rule { margin: 14px 0; }
+#menu-title { margin-top: 20px; }
+#menu-choices { margin-top: 24px; }
+
+#small { display: flex; gap: 12px; min-height: 44px; margin-top: 20px; cursor: pointer; }
+#small input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); cursor: pointer; }
+#small span { text-wrap: balance; }
+#small small { display: block; margin-top: 2px; font: var(--type-meta); color: var(--ink-muted); }
+
+.mode { padding: 24px 0; border-top: 1px solid var(--border-hairline); }
+.mode p { margin-top: 6px; }
+.mode .start { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
+.mode .best { font: var(--type-meta); color: var(--ink-muted); }
+
+#menu-choices .rows { grid-template-columns: 1fr; margin-top: 0; }
+#menu-choices .row { justify-content: space-between; padding: 12px 8px; }
+
+#key { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 20px; padding: 4px 48px 32px; }
+#key h3 { font: var(--type-label-strong); }
+#key div > h3:not(:first-child) { margin-top: 14px; }
+#key li { display: flex; gap: 8px; margin-top: 8px; font: var(--type-meta); }
+#key p { margin-top: 8px; font: var(--type-meta); }
+#key.outlined { text-wrap: balance; }
+#key.outlined .swatch { border: 1px solid var(--map-coast); } /* low development is close to the color of the sea */
+
+/* ------------------------------------------------------------
+   Quiz
+   ------------------------------------------------------------ */
+#bar {
+  position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px;
+  min-height: 64px; padding: 6px 24px 9px; background: var(--surface-deep); color: var(--text-inverse);
+}
+#bar :focus-visible { outline-color: var(--accent-gold-soft); }
+#quit { justify-self: start; }
+#prompt { font: var(--type-prompt); text-align: center; text-wrap: balance; }
+#tally { justify-self: end; display: flex; gap: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#progress { position: absolute; left: 0; right: 0; bottom: 0; height: var(--subnav-bar-height); }
+#progress div { height: 100%; width: 0; background: var(--subnav-indicator); transition: width var(--duration-fast) var(--ease-standard); }
+
+#zoom {
+  position: absolute; right: 24px; bottom: calc(var(--dock-height, 0px) + 24px);
+  display: flex; flex-direction: column; border: 1px solid var(--border-field); border-radius: var(--radius-xs);
+  background: var(--surface-card);
+}
+#zoom button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+#zoom button + button { border-top: 1px solid var(--border-hairline); }
+#zoom button:hover { background: var(--canvas-tint); }
+[data-screen="home"] #zoom { top: 24px; bottom: auto; } /* the caption has the other corner */
+
+#hint {
+  position: absolute; left: 50%; top: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+  padding: 10px 16px; background: var(--surface-card); border: 1px solid var(--border-field); border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+#dock {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  background: var(--surface-card); border-top: 1px solid var(--border-hairline);
+}
+#feedback { display: flex; align-items: center; gap: 16px; min-height: 88px; padding: 16px 24px; }
+#feedback-icon { width: 28px; height: 28px; color: var(--map-correct); }
+#feedback-icon .no, .wrong #feedback-icon .yes { display: none; }
+.wrong #feedback-icon { color: var(--map-wrong); }
+.wrong #feedback-icon .no { display: inline; }
+#feedback-text { flex: 1; min-width: 0; }
+#feedback-detail { margin-top: 4px; }
+#feedback-key { font: var(--type-meta); color: var(--ink-muted); }
+
+#choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 18px 24px; }
+#choices:has(#check) { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+#feedback:not([hidden]) + #choices { padding-top: 0; }
+.button.choice[aria-pressed="true"] { background: var(--ink-wash-14); }
+#check:disabled { cursor: default; background: var(--canvas-soft); border-color: var(--border-hairline); color: var(--disabled-ink); }
+.button.choice:disabled { cursor: default; background: transparent; border-color: var(--border-field); color: var(--ink-muted); }
+.button.choice.right:disabled { background: var(--map-correct); border-color: var(--map-correct); color: var(--on-primary); }
+.button.choice.wrong:disabled { border-color: var(--map-wrong); color: var(--text-error); }
+.choice .icon { width: 16px; height: 16px; }
+
+/* ------------------------------------------------------------
+   Results
+   ------------------------------------------------------------ */
+#results { display: flex; flex-direction: column; padding: 20px 56px 32px 40px; }
+#results-quiz { margin-top: 20px; }
+#results .gold-rule { margin: 14px 0 24px; }
+#results dl { border-bottom: 1px solid var(--border-hairline); }
+#results dl div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border-hairline); }
+#results dd { font: var(--type-body-strong); font-variant-numeric: tabular-nums; }
+#missed { margin-top: 24px; }
+#missed li { display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px; margin-top: 8px; }
+#missed span { color: var(--ink-muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+
+#legend {
+  position: absolute; left: 24px; bottom: 24px; display: flex; flex-wrap: wrap; gap: 8px 20px; max-width: calc(100% - 120px);
+  padding: 12px 16px; background: var(--surface-card); border: 1px solid var(--border-hairline); border-radius: var(--radius-md);
+  font: var(--type-label);
+}
+#legend li { display: flex; align-items: center; gap: 8px; }
+#legend .dot-swatch { width: 14px; height: 14px; border-radius: var(--radius-full); }
+
+/* ------------------------------------------------------------
+   Drawn over the map
+   ------------------------------------------------------------ */
+#stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; }
+#stage > svg { position: absolute; inset: 0; display: block; }
+#stage.interactive > svg { cursor: crosshair; touch-action: none; }
+#stage.interactive.answered > svg { cursor: pointer; }
+#stage.exploring > svg { cursor: grab; }
+#stage.exploring > svg:active { cursor: grabbing; }
+
+.line path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.line .casing { stroke: var(--ink); stroke-width: 6px; }
+.line .stroke { stroke: var(--map-target); stroke-width: 4.4px; }
+.line.correct .casing, .line.missed .casing { stroke: var(--map-land); }
+.line.correct .stroke { stroke: var(--map-correct); }
+.line.missed .stroke { stroke: var(--map-wrong); }
+.line.reference .casing { stroke: none; }
+.line.reference .stroke { stroke: var(--ink); stroke-width: 1.6px; }
+.line.reference.target .casing { stroke: var(--ink); }
+.line.reference.target .stroke { stroke: var(--map-target); stroke-width: 4.4px; }
+.line.reference.correct .stroke { stroke: var(--map-correct); stroke-width: 2.4px; }
+.line.reference.missed .stroke { stroke: var(--map-wrong); stroke-width: 2.4px; }
+
+.line.leader .casing { stroke: none; }
+.line.leader .stroke { stroke: var(--ink); stroke-width: 1px; }
+
+.dot circle { stroke: var(--map-land); stroke-width: 1.8px; fill: var(--ink); }
+.dot .ring { display: none; fill: none; stroke: var(--ink); }
+.dot .cross { display: none; fill: none; stroke: var(--on-primary); stroke-width: 2.2px; stroke-linecap: round; }
+.dot.tiny .core { fill: var(--map-land); fill-opacity: .5; stroke: var(--ink); stroke-width: 1.5px; }
+.dot.correct .core { fill: var(--map-correct); }
+.dot.missed .core, .dot.wrong .core { fill: var(--map-wrong); }
+.dot.wrong .cross { display: inline; }
+.dot.target .core { fill: var(--map-target); stroke: var(--ink); }
+.dot.target .ring, .dot.hot .ring { display: inline; stroke-width: 2px; }
+
+.label {
+  font: var(--type-map-label); fill: var(--ink); stroke: var(--map-land); stroke-width: 3.5px;
+  stroke-linejoin: round; paint-order: stroke; pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+.label.strong { font: var(--type-map-label-strong); }
+.label.water { font: var(--type-map-water); }
+.label.water.strong { font: var(--type-map-water-strong); }
+
+/* ------------------------------------------------------------
+   Narrow windows: one column
+   ------------------------------------------------------------ */
+@media (max-width: 1100px) {
+  #panel { width: 460px; }
+  [data-screen="menu"] #panel { width: 340px; }
+  #home, #menu, #results { padding-left: 28px; padding-right: 28px; }
+  #key { padding-left: 28px; padding-right: 28px; }
+}
+
+@media (max-width: 860px) {
+  #app { overflow: hidden auto; } /* the whole column scrolls, not its parts */
+  #app #panel { width: auto; }
+  #app :is(#panel, #key) { overflow: visible; }
+  #home, #menu, #results { padding-left: 24px; padding-right: 24px; }
+  #home, #menu { max-width: 720px; }
+
+  [data-screen="home"] { grid-template: "panel" 1fr / minmax(0, 1fr) !important; }
+  [data-screen="home"] #stage { display: none; }
+  #home .row.shown:not(:hover) { background: none; } /* it marks what the map is showing */
+
+  [data-screen="menu"] { grid-template: "panel" auto "stage" auto "key" 1fr / minmax(0, 1fr) !important; }
+  [data-screen="menu"] #stage { height: 50vw; min-height: 210px; }
+  #key { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); padding: 16px 24px 32px; }
+
+  [data-screen="results"] { grid-template: "stage" auto "panel" 1fr / minmax(0, 1fr) !important; }
+  [data-screen="results"] #stage { height: 46vh; min-height: 260px; }
+  :is([data-screen="menu"], [data-screen="results"]) #zoom { display: none; }
+  #legend { left: 16px; bottom: 16px; max-width: calc(100% - 32px); }
+
+  #app[data-screen="quiz"] { overflow: hidden; }
+  #feedback-key { display: none; }
+  #choices, #choices:has(#check) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #check { grid-column: 1 / -1; }
+}
+
+/* Short windows: closer together, so the lists still fit without scrolling.
+   Below 1100px the home screen is one long list, which scrolls anyway. */
+@media (min-width: 1101px) and (max-height: 859px) {
+  #home { padding-top: 20px; padding-bottom: 20px; }
+  #home .gold-rule { margin: 10px 0 16px; }
+  #home section + section { margin-top: 12px; }
+  #home .row { padding-top: 4px; padding-bottom: 4px; }
+}
+@media (min-width: 1101px) and (max-height: 764px) {
+  #home { padding-top: 16px; padding-bottom: 16px; }
+  #home .row { padding-top: 3px; padding-bottom: 3px; }
+  .row canvas { width: 56px; height: 40px; }
+}
+@media (min-width: 861px) and (max-height: 859px) {
+  #menu { padding-bottom: 20px; }
+  #menu-choices { margin-top: 16px; }
+  #menu-choices .row { padding-top: 6px; padding-bottom: 6px; }
+}
+@media (min-width: 861px) and (max-height: 764px) {
+  .mode { padding: 16px 0; }
+  #menu-choices .row span { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; }
+}
+
+@media (max-width: 600px) {
+  #home, #menu, #results { padding-left: 16px; padding-right: 16px; }
+  #key { padding-left: 16px; padding-right: 16px; }
+  .rows { grid-template-columns: 1fr; }
+
+  #bar { grid-template: "quit tally" auto "prompt prompt" auto / auto 1fr; gap: 4px 16px; padding: 8px 16px 21px; }
+  #quit { grid-area: quit; }
+  #tally { grid-area: tally; }
+  #prompt { grid-area: prompt; font: var(--type-prompt-phone); text-align: left; text-wrap: wrap; }
+
+  #zoom { right: 16px; bottom: calc(var(--dock-height, 0px) + 16px); }
+  #feedback { flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 18px 16px 24px; }
+  #feedback-icon { width: 24px; height: 24px; }
+  #next { flex-basis: 100%; }
+  #choices { gap: 8px; padding: 16px; }
+  .actions .button { flex: 1 1 100%; }
+}
+
+@media (hover: none) {
+  #feedback-key { display: none; }
+}

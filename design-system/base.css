@@ -1,0 +1,54 @@
+/* Modern Light Design System — component stylesheet, loaded after tokens.css.
+   Values that live in tokens.json (colours, spacing, sizes, radii, font stacks, font files) are declared by tokens.css.
+   What stays here has no token family: the font shorthands components use, composite paddings and motion. */
+:root{
+/* Role shorthands — use as font: var(--type-…). Letter-spacing is 0 on every role. */
+--type-display-serif-xl:400 56px/67.2px var(--font-serif);
+--type-display-serif-lg:400 40px/48px var(--font-serif);
+--type-display-serif-md:400 36px/43.2px var(--font-serif);
+--type-display-sans-lg:300 40px/52px var(--font-sans);
+--type-display-sans-md:300 32px/44px var(--font-sans);
+--type-heading-xl:800 28px/33.6px var(--font-sans);
+--type-heading-lg:800 24px/28.8px var(--font-sans);
+--type-heading-md:800 20px/24px var(--font-sans);
+--type-heading-sm:800 18px/21.6px var(--font-sans);
+--type-heading-card:600 24px/32px var(--font-sans);
+--type-lead:400 24px/33.6px var(--font-sans);
+--type-body:400 16px/22.4px var(--font-sans);
+--type-body-loose:350 16px/24px var(--font-sans);
+--type-body-strong:700 16px/22.4px var(--font-sans);
+--type-label:500 14px/16.8px var(--font-sans);
+--type-label-strong:600 14px/20px var(--font-sans);
+--type-caption:400 12px/20px var(--font-sans);
+--type-mono:400 14px/20px var(--font-mono);
+--tracking:0;
+
+--button-padding:10px 16px;
+--button-padding-touch:14px 16px;
+--input-padding:12px 18px;
+
+--duration-fast:120ms;
+--ease-standard:ease;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;font:var(--type-body);color:var(--text-body);background:var(--surface-page);letter-spacing:0;-webkit-font-smoothing:antialiased}
+a{color:var(--text-link);text-decoration:none}
+a:hover{text-decoration:underline}
+.ml-focusable:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.ml-display-serif-xl{font:var(--type-display-serif-xl)}
+.ml-display-serif-lg{font:var(--type-display-serif-lg)}
+.ml-display-serif-md{font:var(--type-display-serif-md)}
+.ml-display-sans-lg{font:var(--type-display-sans-lg)}
+.ml-display-sans-md{font:var(--type-display-sans-md)}
+.ml-heading-xl{font:var(--type-heading-xl)}
+.ml-heading-lg{font:var(--type-heading-lg)}
+.ml-heading-md{font:var(--type-heading-md)}
+.ml-heading-sm{font:var(--type-heading-sm)}
+.ml-heading-card{font:var(--type-heading-card)}
+.ml-lead{font:var(--type-lead)}
+.ml-body{font:var(--type-body)}
+.ml-body-loose{font:var(--type-body-loose)}
+.ml-body-strong{font:var(--type-body-strong)}
+.ml-label{font:var(--type-label)}
+.ml-label-strong{font:var(--type-label-strong)}
+.ml-caption{font:var(--type-caption)}

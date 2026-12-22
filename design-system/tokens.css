@@ -1,0 +1,113 @@
+/* Modern Light Design System — generated from tokens.json */
+:root, [data-theme="light"] {
+  --brand-mark: #c74634;
+  --primary: #312d2a;
+  --primary-pressed: #47423e;
+  --on-primary: #ffffff;
+  --accent-gold: #f0cc71;
+  --accent-gold-soft: #f7e0a1;
+  --canvas: #ffffff;
+  --canvas-soft: #fbf9f8;
+  --canvas-tint: #f5f4f2;
+  --canvas-warm: #f1efed;
+  --hairline: #e4e1dd;
+  --divider: #e9e7e4;
+  --field-border: #d4cfca;
+  --ink-deep: #211e1c;
+  --ink: #161513;
+  --link: #006b8f;
+  --focus: #227e9e;
+  --error: #d63b25;
+  --disabled-ink: #aea8a2;
+  --band-teal: #d6e5e5;
+  --band-forest: #33553c;
+  --ink-wash-8: rgba(22,21,19,.08);
+  --ink-wash-14: rgba(22,21,19,.14);
+  --white-wash-12: rgba(255,255,255,.12);
+  --scrim: rgba(22,21,19,.40);
+  --surface-page: var(--canvas);
+  --surface-card: var(--canvas);
+  --surface-soft: var(--canvas-soft);
+  --surface-tint: var(--canvas-tint);
+  --surface-warm: var(--canvas-warm);
+  --surface-deep: var(--ink-deep);
+  --surface-inverse: var(--primary);
+  --text-body: var(--ink);
+  --text-heading: var(--ink);
+  --text-inverse: var(--on-primary);
+  --text-link: var(--link);
+  --text-disabled: var(--disabled-ink);
+  --text-error: var(--error);
+  --text-brand: var(--brand-mark);
+  --border-hairline: var(--hairline);
+  --border-divider: var(--divider);
+  --border-field: var(--field-border);
+  --action-primary-bg: var(--primary);
+  --action-primary-bg-pressed: var(--primary-pressed);
+  --action-primary-fg: var(--on-primary);
+  --action-tertiary-bg: var(--ink-wash-8);
+  --action-disabled-bg: var(--canvas-soft);
+  --focus-ring: var(--focus);
+  --ornament: var(--accent-gold);
+  --subnav-indicator: var(--accent-gold-soft);
+  --shadow-none: none;
+}
+:root {
+  --space-xs: 10px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 18px;
+  --space-xl: 20px;
+  --space-xxl: 24px;
+  --space-xxxl: 32px;
+  --space-section: 48px;
+  --space-gutter: 72px;
+  --grid-gap: 32px;
+  --input-icon-inset: 48px;
+  --heading-margin-bottom: 18px;
+  --radius-none: 0px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 15px;
+  --radius-full: 9999px;
+  --container-outer: 1744px;
+  --container-content: 1600px;
+  --container-min: 272px;
+  --masthead-height: 85px;
+  --subnav-height: 64px;
+  --footer-height: 105px;
+  --border-width: 1px;
+  --divider-width: 2px;
+  --eyebrow-rule-width: 40px;
+  --eyebrow-rule-height: 4px;
+  --subnav-bar-width: 67px;
+  --subnav-bar-height: 5px;
+  --font-sans: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: Georgia, "Gelasio", "Times New Roman", serif;
+  --font-mono: Consolas, "JetBrains Mono", ui-monospace, monospace;
+}
+.display-serif-xl { font-family: var(--font-serif); font-size: 56px; line-height: 67.2px; font-weight: 400; letter-spacing: 0; }
+.display-serif-lg { font-family: var(--font-serif); font-size: 40px; line-height: 48px; font-weight: 400; letter-spacing: 0; }
+.display-serif-md { font-family: var(--font-serif); font-size: 36px; line-height: 43.2px; font-weight: 400; letter-spacing: 0; }
+.display-sans-lg { font-family: var(--font-sans); font-size: 40px; line-height: 52px; font-weight: 300; letter-spacing: 0; }
+.display-sans-md { font-family: var(--font-sans); font-size: 32px; line-height: 44px; font-weight: 300; letter-spacing: 0; }
+.heading-xl { font-family: var(--font-sans); font-size: 28px; line-height: 33.6px; font-weight: 800; letter-spacing: 0; }
+.heading-lg { font-family: var(--font-sans); font-size: 24px; line-height: 28.8px; font-weight: 800; letter-spacing: 0; }
+.heading-md { font-family: var(--font-sans); font-size: 20px; line-height: 24px; font-weight: 800; letter-spacing: 0; }
+.heading-sm { font-family: var(--font-sans); font-size: 18px; line-height: 21.6px; font-weight: 800; letter-spacing: 0; }
+.heading-card { font-family: var(--font-sans); font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: 0; }
+.lead { font-family: var(--font-sans); font-size: 24px; line-height: 33.6px; font-weight: 400; letter-spacing: 0; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 22.4px; font-weight: 400; letter-spacing: 0; }
+.body-loose { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 350; letter-spacing: 0; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 22.4px; font-weight: 700; letter-spacing: 0; }
+.label { font-family: var(--font-sans); font-size: 14px; line-height: 16.8px; font-weight: 500; letter-spacing: 0; }
+.label-strong { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 20px; font-weight: 400; letter-spacing: 0; }
+.mono { font-family: var(--font-mono); font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: 0; }
+@font-face { font-family: "Source Sans 3"; src: url("fonts/SourceSans3-Variable.woff2") format("woff2"); font-weight: 200 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Source Sans 3"; src: url("fonts/SourceSans3-Italic-Variable.woff2") format("woff2"); font-weight: 200 900; font-style: italic; font-display: swap; }
+@font-face { font-family: "Gelasio"; src: url("fonts/Gelasio-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
