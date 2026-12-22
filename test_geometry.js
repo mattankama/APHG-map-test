@@ -207,7 +207,7 @@ eq('agriculture types',ZONE_MAPS.agriculture.zones.length,12);
 const countries=Object.values(COUNTRY_NAMES), ranked=Object.values(HDI_TIERS).flat();
 const strangers=(l)=>l.filter(n=>!countries.includes(n)), repeats=(l)=>l.filter((n,i)=>l.indexOf(n)!==i);
 eq('countries (193 UN members, 3 others, 4 territories)',countries.length,200);
-check('land moved to another country: from one not listed, to one that is',
+check('countries drawn as part of another: not listed, and the other one is',
   MAP_MERGES.every(m=>!COUNTRY_NAMES[m.from]&&COUNTRY_NAMES[m.into]));
 eq('countries across continents',Object.values(CONTINENT_COUNTRIES).flat().length,countries.length);
 for (const [k,l] of [['continents',Object.values(CONTINENT_COUNTRIES).flat()],['HDI tiers',ranked],...Object.entries(WORLD_REGIONS)])

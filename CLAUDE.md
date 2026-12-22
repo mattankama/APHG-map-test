@@ -272,8 +272,8 @@ a student would actually be graded against.
 - **Countries** (`COUNTRY_NAMES`) — the guide says "All Countries - yes, all
   of them": the 193 UN members, Vatican City, Taiwan and Kosovo, plus four
   large territories. 200 in all. The State of Palestine is left out, and the
-  West Bank drawn and scored as part of Israel (`MAP_MERGES` in `data.js`),
-  because the user chose that. UN M49, UNDP and Natural Earth differ, so don't
+  West Bank and Gaza are drawn and scored as part of Israel (`MAP_MERGES` in
+  `data.js`), because the user chose that. UN M49, UNDP and Natural Earth differ, so don't
   "correct" it from them, and ask before changing it.
 - **Continents** (`CONTINENT_COUNTRIES`) — UN M49. Every mapped country
   must appear in exactly one continent.

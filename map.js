@@ -307,27 +307,23 @@ const MapView = (() => {
     };
   }
 
-  // Moves one polygon of a country into another. MAP_MERGES in data.js explains
-  // the fields. Done on the atlas's shared arcs, so the border between them goes.
-  function mergePart(topo, countries, { from, at, into, rest }) {
+  // Makes one country part of another, as listed in MAP_MERGES in data.js. Done on
+  // the atlas's shared arcs, so the border between them goes.
+  function mergeInto(topo, countries, { from, into }) {
     const source = countries.find((c) => c.id === from);
-    const polygons = source.arcs.map((arcs) => ({ type: "Polygon", arcs }));
-    const moves = (p) => d3.geoContains(topojson.feature(topo, p), at);
-    return countries.map((c) =>
-      c.id === into ? { ...c, ...topojson.mergeArcs(topo, [c, ...polygons.filter(moves)]) }
-      : c === source ? { ...c, properties: { name: rest }, arcs: source.arcs.filter((_, i) => !moves(polygons[i])) }
-      : c);
+    return countries.filter((c) => c !== source)
+      .map((c) => (c.id === into ? { ...c, ...topojson.mergeArcs(topo, [c, source]) } : c));
   }
 
   // Returns a function that makes the world map centered on a longitude, a step
   // at a time.
-  // `additions` are countries the atlas lacks, and `merges` go to mergePart().
+  // `additions` are countries the atlas lacks, and `merges` go to mergeInto().
   // Antarctica is left out: nothing on either study guide is there, and it takes
   // a sixth of the height.
   function worldBuilder(topo, additions, merges) {
     const all = {
       type: "GeometryCollection",
-      geometries: merges.reduce((countries, m) => mergePart(topo, countries, m), topo.objects.countries.geometries)
+      geometries: merges.reduce((countries, m) => mergeInto(topo, countries, m), topo.objects.countries.geometries)
         .filter((c) => c.properties.name !== "Antarctica"),
     };
     const features = [...topojson.feature(topo, all).features, ...additions];

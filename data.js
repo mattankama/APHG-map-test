@@ -192,14 +192,12 @@ const MAP_ADDITIONS = [{
   }
 }];
 
-// Land the 1:50m map gives to one country that is drawn, and scored, as part of
-// another: the polygon of country `from` that contains `at`, [lng, lat], joins
-// country `into`, with no border between them. What is left of `from` is called
-// `rest`, and is a territory the quizzes don't ask about, like Guam.
+// Countries on the 1:50m map that are drawn, and scored, as part of another: all
+// the land of `from` joins `into`, with no border between them.
 //
-// The West Bank as part of Israel is the site owner's choice. Natural Earth, the
-// UN and UNDP all show it as Palestinian territory.
-const MAP_MERGES = [{ from: "275", at: [35.2, 31.9], into: "376", rest: "Gaza" }];
+// The West Bank and Gaza as part of Israel is the site owner's choice. Natural
+// Earth, the UN and UNDP all show them as Palestinian territory.
+const MAP_MERGES = [{ from: "275", into: "376" }];
 
 // -----------------------------------------------------------
 // Point-based quiz data
