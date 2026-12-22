@@ -50,6 +50,7 @@ read them for values, then write plain HTML and CSS.
 | Gold line under a headline | EyebrowRule | `.gold-rule` |
 | Dark bar during a quiz, its gold progress line | SubNav, dark | `#bar`, `#progress` |
 | Rows on the home screen | SidebarRow | `.row` |
+| GitHub link at the bottom of the home screen | Footer, only its row of icons | `#home footer` |
 | Caption, legend and hint on the map | Toast (white, 1px border, 8px corners) | `#caption`, `#legend`, `#hint` |
 | Headlines | `.ml-display-serif-lg`, `-xl` | |
 | Section headings | `.ml-heading-md` | |
