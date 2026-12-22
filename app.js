@@ -182,18 +182,21 @@ function clearNow() {
   for (const mark of [...quiz.shown.dots, ...quiz.shown.lines]) mark.now = "";
 }
 
-function drawQuiz() {
+// What the quiz has on the map, as MapView.show() takes it
+function quizPicture() {
   const { shown, now } = quiz;
   const styled = (mark) => ({ ...mark, cls: mark.now || mark.cls, r: mark.now === "wrong" ? 9 : mark.r });
-  MapView.paint({
-    fills: [...shown.fills, ...now.fills],
-    zones: [...shown.zones, ...now.zones],
-  });
-  MapView.marks({
-    dots: [...shown.dots, ...now.dots].map(styled),
-    lines: [...shown.lines, ...now.lines].map(styled),
-    labels: now.labels,
-  });
+  return {
+    paint: {
+      fills: [...shown.fills, ...now.fills],
+      zones: [...shown.zones, ...now.zones],
+    },
+    marks: {
+      dots: [...shown.dots, ...now.dots].map(styled),
+      lines: [...shown.lines, ...now.lines].map(styled),
+      labels: now.labels,
+    },
+  };
 }
 
 function addLabel(at, text, extra = {}) {
@@ -239,8 +242,8 @@ function labelArea(feature, name) {
 function askAbout(features) {
   quiz.now.fills.push(...features.map((f) => [f, color("map-target")]));
   markIfTiny(features[0], "target");
-  if (MapView.wholeSize(features[0]) < 22) MapView.frame(lookOf(features[0]), { zoomLimit: 3.5 });
-  else startView();
+  const isSmall = MapView.wholeSize(features[0]) < 22;
+  MapView.show({ view: isSmall ? { look: lookOf(features[0]), zoomLimit: 3.5 } : startView() });
 }
 
 const zoneGrids = {};
@@ -529,7 +532,7 @@ const MODES = {
       const biggest = d3.max(item.areas, (a) => a.km2);
       const [area] = shuffle(item.areas.filter((a) => a.km2 === biggest || a.km2 >= Math.max(biggest / 5, 150000)));
       quiz.now.zones.push({ areas: [area], color: color("map-target"), outline: true });
-      MapView.frame({ areas: [area] }, { zoomLimit: 2.2 });
+      MapView.show({ view: { look: { areas: [area] }, zoomLimit: 2.2 } });
     },
     choices(item) {
       const others = shuffle(ZONE_MAPS[quiz.cat.dataKey].zones.filter((z) => z !== item));
@@ -616,10 +619,9 @@ const MODES = {
 // ------------------------------------------------------------
 // Playing
 // ------------------------------------------------------------
-function startView(animate = true) {
-  if (quiz.cat.continent) MapView.fitView(quiz.cat.view, { cover: false, animate, pad: 16 });
-  else MapView.fitWhole({ animate });
-}
+
+// Where the map starts, before anyone moves it
+const startView = () => (quiz.cat.continent ? { box: quiz.cat.view, cover: false, pad: 16 } : { whole: true });
 
 function startQuiz(cat) {
   stopQuiz();
@@ -628,9 +630,8 @@ function startQuiz(cat) {
   $("choices").hidden = !quiz.mode.choices;
   $("stage").classList.toggle("picking", Boolean(quiz.mode.picking));
   showScreen("quiz", cat.title);
-  MapView.use(cat.map || "world");
   if (quiz.mode.start) quiz.mode.start();
-  startView(false);
+  MapView.show({ map: cat.map || "world", view: startView(), animate: false });
   ask();
 }
 
@@ -669,9 +670,9 @@ function ask() {
       select([]);
     }
   }
-  measureDock();
+  MapView.show({ insets: measureDock() }); // first, because mode.ask() goes by the room there is
   if (mode.ask) mode.ask(item);
-  drawQuiz();
+  MapView.show(quizPicture());
 }
 
 function onMapClick(hit) {
@@ -771,10 +772,10 @@ function answer(verdict) {
     $("feedback-detail").hidden = !detail;
     $("next").textContent = quiz.index + 1 < quiz.items.length ? quiz.mode.next : "See results";
     $("feedback").hidden = $("dock").hidden = false;
-    measureDock();
+    MapView.show({ insets: measureDock() });
   }
 
-  drawQuiz();
+  MapView.show(quizPicture());
   if (ok) {
     quiz.timer = setTimeout(next, note ? NOTE_PAUSE_MS : PAUSE_MS);
   } else {
@@ -788,11 +789,12 @@ function answer(verdict) {
 function lookAtAnswer({ look, wide, apart, minSize = 0 }, hit) {
   const before = MapView.snapshot();
   if (wide) {
-    MapView.fitWhole();
+    MapView.show({ view: { whole: true } });
   } else if (apart && (MapView.hardToSee({ points: apart }, 60) || MapView.hardToSee(look, 0))) {
-    MapView.frame({ points: apart }, { zoomLimit: 9 });
+    MapView.show({ view: { look: { points: apart }, zoomLimit: 9 } });
   } else if (!apart && look && MapView.hardToSee(look, minSize)) {
-    MapView.frame({ ...look, points: [...(look.points || []), ...(hit ? [[hit.lng, hit.lat]] : [])] });
+    const points = [...(look.points || []), ...(hit ? [[hit.lng, hit.lat]] : [])];
+    MapView.show({ view: { look: { ...look, points } } });
   } else {
     return;
   }
@@ -816,11 +818,12 @@ function showProgress(done) {
   $("progress").firstElementChild.style.width = `${(done / quiz.items.length) * 100}%`;
 }
 
-// Tells the map how much of itself the dock covers
+// How much of the map the dock covers, as MapView.show() takes it. Moves the zoom
+// buttons clear of it, too.
 function measureDock() {
   const height = $("dock").offsetHeight; // 0 when hidden
   $("stage").style.setProperty("--dock-height", `${height}px`);
-  MapView.setInsets({ bottom: height });
+  return { bottom: height };
 }
 
 let hintTimer = null;
@@ -880,17 +883,16 @@ function finish() {
   $("dock").hidden = true;
   showScreen("results", cat.title);
   showLegend(legend);
-  measureDock();
-  MapView.setObstacles(() => boxesOf(["legend", "zoom"]));
-  drawQuiz();
 
   const looks = missed.map((m) => m.look).filter(Boolean);
   const points = looks.flatMap((l) => l.points || []), features = looks.flatMap((l) => l.features || []);
-  if (looks.length && looks.length === missed.length && missed.length <= 12 && mode !== MODES.region) {
-    MapView.frame({ points, features }, { zoomLimit: 4 });
-  } else {
-    startView();
-  }
+  const canFrame = looks.length && looks.length === missed.length && missed.length <= 12 && mode !== MODES.region;
+  MapView.show({
+    insets: measureDock(),
+    obstacles: () => boxesOf(["legend", "zoom"]),
+    ...quizPicture(),
+    view: canFrame ? { look: { points, features }, zoomLimit: 4 } : startView(),
+  });
 }
 
 function showLegend(entries) {
@@ -942,7 +944,7 @@ function makeRow(id, name, meta, withPicture) {
 }
 
 let previewed = "chokepoints";
-let preview = null; // on the home screen or a menu: { cat, view, ... } with fitView's options
+let preview = null; // on the home screen or a menu: { cat, view }, where `view` is how the map starts
 let homeSeen = false;
 
 function buildHome() {
@@ -995,29 +997,21 @@ function previewOnHome(animate = true) {
   for (const row of $("home").querySelectorAll(".row")) row.classList.toggle("shown", row.dataset.id === previewed);
   $("caption").querySelector("h2").textContent = cat.name;
   $("caption").querySelector("p").textContent = (!includeSmall && cat.aboutWithout) || cat.about;
-  if (MapView.use(cat.map || "world")) animate = false; // nothing to fly from
-  measureDock();
-  MapView.setObstacles(() => boxesOf(["caption", "zoom"]));
-  drawOverview(cat);
   // One that shows everything from the start has to be clear of the caption, and
   // the states also need room for the names in the ocean.
   const showAll = cat.showAll || !cat.view;
-  preview = {
-    cat, view: cat.view, cover: !showAll,
+  const view = {
+    box: cat.view, cover: !showAll,
     below: showAll ? $("caption").offsetHeight + 32 : 0, right: cat.type === "state" ? 76 : 0,
   };
-  fitPreview(animate);
-}
-
-function drawOverview(cat) {
-  const { paint, marks } = overview(cat);
-  MapView.paint(paint);
-  MapView.marks(marks);
-}
-
-// Where the map starts, before anyone moves it
-function fitPreview(animate = true) {
-  MapView.fitView(preview.view, { ...preview, animate });
+  preview = { cat, view };
+  MapView.show({
+    map: cat.map || "world",
+    insets: measureDock(),
+    obstacles: () => boxesOf(["caption", "zoom"]),
+    ...overview(cat),
+    view, animate,
+  });
 }
 
 // Where the plates lying on the map are, in map pixels
@@ -1057,7 +1051,7 @@ function regionFills() {
   return [...byColor].flatMap(([token, names]) => paintCountries(names, color(token)));
 }
 
-// Everything a quiz covers, labeled
+// Everything a quiz covers, labeled, as MapView.show() takes it
 function overview(cat) {
   const paint = {}, dots = [], lines = [], labels = [];
   const label = (at, text, extra) => labels.push({ at, text, cls: cat.water ? "water" : "", ...extra });
@@ -1191,7 +1185,7 @@ function onSmallChange() {
   includeSmall = $("include-small").checked;
   localStorage.setItem(SMALL_KEY, includeSmall ? "yes" : "no");
   fillMenu(QUIZZES[location.hash.slice(1)]);
-  drawOverview(preview.cat); // they may have moved the map: leave it where it is
+  MapView.show(overview(preview.cat)); // they may have moved the map: leave it where it is
 }
 
 // The parts that depend on the checkbox: counts and best scores
@@ -1223,13 +1217,16 @@ function fillMenu(cat) {
 
 function previewOnMenu(cat, animate = true) {
   if ($("app").dataset.screen !== "menu") return;
-  if (MapView.use(cat.map || "world")) animate = false; // nothing to fly from
-  measureDock();
-  MapView.setObstacles(() => boxesOf(["zoom"]));
-  drawOverview(cat);
-  const view = cat.subs && cat.type === "country" ? QUIZZES.countries_all.view : cat.view;
-  preview = { cat, view, cover: false, pad: 16 };
-  fitPreview(animate);
+  const box = cat.subs && cat.type === "country" ? QUIZZES.countries_all.view : cat.view;
+  const view = { box, cover: false, pad: 16 };
+  preview = { cat, view };
+  MapView.show({
+    map: cat.map || "world",
+    insets: measureDock(),
+    obstacles: () => boxesOf(["zoom"]),
+    ...overview(cat),
+    view, animate,
+  });
 }
 
 function buildKey(cat) {
@@ -1317,7 +1314,7 @@ function showScreen(name, title) {
   for (const id of ["home", "menu", "results"]) $(id).hidden = id !== name;
   if (name !== "menu") $("key").hidden = true;
   showLegend(null);
-  MapView.setObstacles(() => []);
+  MapView.show({ obstacles: () => [] });
   document.title = title ? `${title} | APHG Map Test` : "APHG Map Test";
 
   setUpMap();
@@ -1430,7 +1427,7 @@ async function init() {
   $("include-small").addEventListener("change", onSmallChange);
   $("zoom-in").addEventListener("click", () => MapView.zoomBy(1.8));
   $("zoom-out").addEventListener("click", () => MapView.zoomBy(1 / 1.8));
-  $("zoom-all").addEventListener("click", () => (quiz ? MapView.fitWhole() : fitPreview()));
+  $("zoom-all").addEventListener("click", () => MapView.show({ view: quiz ? { whole: true } : preview.view }));
   document.addEventListener("keydown", onKey);
   window.addEventListener("hashchange", route);
   ONE_COLUMN.addEventListener("change", setUpMap);

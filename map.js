@@ -10,8 +10,8 @@
    wide) and never again. Fitting, zooming, resizing and the small home
    previews are all just transforms of that base.
 
-   app.js describes what to show with paint() and marks(), and gets clicks
-   back through onClick. Nothing here knows about quizzes.
+   app.js says what the map shows with show(), and gets clicks back through
+   onClick. Nothing here knows about quizzes.
    ============================================================ */
 
 // Calls back when the browser has nothing better to do. Safari may lack this.
@@ -756,13 +756,17 @@ const MapView = (() => {
   // marks = {
   //   dots:   [{ at: [lng, lat], cls, r, feature }]
   //   lines:  [{ path: [[lng, lat], ...], cls }]
-  //   labels: [{ at: [lng, lat], text, cls, keep, inside, aside }]
+  //   labels: [{ at: [lng, lat], text, cls, keep, gap, centered, onLine, inside, aside }]
   // }
   // `keep` labels always show; others are dropped where they'd collide.
+  // A label goes beside its place, on whichever side is free, `gap` px away (12
+  // if left out). A `centered` one goes on the place itself, and an `onLine` one
+  // above or below it, for a line that runs left to right.
   // One that is wider than the feature it belongs `inside` goes to `aside`
   // ([lng, lat]) instead, with a line between the two.
   // A dot with a `feature` is a ring around a tiny country. It goes away once
   // the map is close enough to see the country itself.
+  // Every `feature` and `inside` has to be on the map that's showing.
   function marks({ dots = [], lines = [], labels = [] } = {}) {
     labels = labels.map((l) => ({ ...l, xy: l.xy || base.projection(l.at) })).filter((l) => l.xy).map((l) => {
       if (!l.inside) return l;
@@ -1358,6 +1362,59 @@ const MapView = (() => {
     return true;
   }
 
+  function setInsets(i) { insets = { top: 0, right: 0, bottom: 0, left: 0, ...i }; }
+
+  function setObstacles(boxes) { obstacles = boxes; }
+
+  function paint(p) {
+    painted = p;
+    stage.style.background = painted.sea || ""; // shows at the edges until a redraw
+    outdate();
+    requestRender();
+  }
+
+  // Everything app.js puts on the map goes through here. What is left out stays as
+  // it was.
+  //
+  // scene = {
+  //   map:       "world", "pacific" or "us". Changing it drops the paint and the
+  //              marks, and the view then never animates.
+  //   insets:    { top, right, bottom, left }, how many px of the map are covered at
+  //              each edge. The ones left out are 0.
+  //   obstacles: a function returning boxes [x0, y0, x1, y1] in px that labels
+  //              should keep clear of. It's called whenever they are arranged.
+  //   paint:     see "Canvas"
+  //   marks:     see "Dots, lines and labels"
+  //   view:      where to move the map, one of
+  //     { whole: true, right, below }
+  //     { box: [west, south, east, north], cover, pad, right, below }
+  //              fills the stage with the box, or shows all of it if `cover` is
+  //              false. A box of null is the whole map.
+  //     { look: { points, features, areas }, zoomLimit }
+  //              brings places into view, at most `zoomLimit` (6) times as large as
+  //              on the whole map. If there are none the map stays where it is.
+  //              `pad` is px to keep free all around, and `right` and `below` at
+  //              those edges, on top of the insets.
+  //   animate:   false to jump to the view
+  // }
+  //
+  // The order matters, and is the same however the scene is written: a view and
+  // marks are placed on the map that's showing, a view has to fit inside the
+  // insets, and labels go around the insets and the obstacles.
+  function show(scene) {
+    const { view } = scene;
+    let { animate = true } = scene;
+    if (scene.map && use(scene.map)) animate = false; // nothing to fly from
+    if (scene.insets) setInsets(scene.insets);
+    if (scene.obstacles) setObstacles(scene.obstacles);
+    if (scene.paint) paint(scene.paint);
+    if (scene.marks) marks(scene.marks);
+    if (!view) return;
+    if (view.whole) fitWhole({ ...view, animate });
+    else if (view.look) frame(view.look, { ...view, animate });
+    else fitView(view.box, { ...view, animate });
+  }
+
   // A still picture of the map for the home screen list.
   function thumbnail(target, { map = "world", view, paint = {}, lines = [], dots = [] }) {
     const live = base;
@@ -1391,17 +1448,11 @@ const MapView = (() => {
   }
 
   return {
-    init, use, getReady, marks, thumbnail, resize: () => resize(), dotAt, ringAt, isCrowded, featureNear, kmPerPx,
-    fitWhole, fitView, frame, comeCloser, hardToSee, isTiny,
+    init, show, getReady, thumbnail, resize: () => resize(), dotAt, ringAt, isCrowded, featureNear, kmPerPx,
+    comeCloser, hardToSee, isTiny,
     // Is comeCloser() still on its way?
     isMoving: () => Boolean(moving || flight),
     isComingCloser: () => Boolean(flight && flight.closer),
-    paint(p) {
-      painted = p || {};
-      stage.style.background = painted.sea || ""; // shows at the edges until a redraw
-      outdate();
-      requestRender();
-    },
     features: (name) => bases[name].features,
     // Length in px a line has with the whole map in view
     wholeLength(points) {
@@ -1427,10 +1478,6 @@ const MapView = (() => {
       moveTo(f || (() => transform), true);
       if (!f) lastFrame = null;
     },
-    setInsets(i) { insets = { top: 0, right: 0, bottom: 0, left: 0, ...i }; },
-    // A function returning boxes [x0, y0, x1, y1] in px that labels should keep
-    // clear of
-    setObstacles(boxes) { obstacles = boxes; },
     // Whether the map can be moved and clicked, or only moved
     setInteractive(on, { explore = false } = {}) {
       interactive = on;

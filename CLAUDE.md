@@ -55,9 +55,11 @@ order by `index.html`:
 - `geometry.js`: "is this click right?" as pure functions. No DOM.
 - `map.js`: `MapView`, the one map that all four screens share. A canvas for
   land and color, an SVG on top for dots, lines and labels. Knows nothing
-  about quizzes. It can be dragged and zoomed on every screen; on the home
-  screen and menus that is all it does (`explore` in `setInteractive()`), and
-  in one column it stays still outside a quiz so that dragging scrolls.
+  about quizzes. `app.js` says what it shows with one call, `MapView.show()`, which
+  puts the parts in the right order; the comment above it lists them. The map can
+  be dragged and zoomed on every screen; on the home screen and menus that is all
+  it does (`explore` in `setInteractive()`), and in one column it stays still
+  outside a quiz so that dragging scrolls.
   See "Drawing speed" below before changing how it draws.
 - `app.js`: screens, quiz flow, best scores. `MODES` defines how each kind of
   quiz asks, judges and shows its answers. Start there to add one.
@@ -111,8 +113,8 @@ key once opened. When adding an item, check that its name shows. In `data.js`:
 - `REGION_LOOKS`: a color and a place for the name, `[lng, lat]`, for each of the
   `WORLD_REGIONS`. A country in two regions is darker, and the caption says so.
 - `STATE_SPOTS`: where a small state's name goes, `[lng, lat]`, while the state is
-  too narrow for it. `MapView.marks()` takes these as `aside`, with the state as
-  `inside`, and moves the name in or out as the map is zoomed.
+  too narrow for it. The label takes it as `aside`, with the state as `inside`, and
+  `MapView` moves the name in or out as the map is zoomed.
 - `showAll` on a category, or a `view` of `null`: the map starts with everything in
   sight, above the caption.
 
