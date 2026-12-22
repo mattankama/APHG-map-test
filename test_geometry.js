@@ -206,16 +206,19 @@ eq('climate zones',ZONE_MAPS.climate.zones.length,13);
 eq('agriculture types',ZONE_MAPS.agriculture.zones.length,12);
 const countries=Object.values(COUNTRY_NAMES), ranked=Object.values(HDI_TIERS).flat();
 const strangers=(l)=>l.filter(n=>!countries.includes(n)), repeats=(l)=>l.filter((n,i)=>l.indexOf(n)!==i);
-eq('countries (193 UN members, 4 others, 4 territories)',countries.length,201);
+eq('countries (193 UN members, 3 others, 4 territories)',countries.length,200);
+check('countries drawn as part of another: not listed, and the other one is',
+  MAP_MERGES.every(m=>!COUNTRY_NAMES[m.from]&&COUNTRY_NAMES[m.into]));
 eq('countries across continents',Object.values(CONTINENT_COUNTRIES).flat().length,countries.length);
 for (const [k,l] of [['continents',Object.values(CONTINENT_COUNTRIES).flat()],['HDI tiers',ranked],...Object.entries(WORLD_REGIONS)])
   check(`${k}: every name is a country, once`,!strangers(l).length&&!repeats(l).length,[...strangers(l),...repeats(l)].join());
 // UNDP Human Development Report 2026, Statistical Annex, Table 1. It has 82
-// in the top tier; Hong Kong is the one the map counts as part of China.
-eq('HDI countries',ranked.length,192);
+// in the top tier; Hong Kong is the one the map counts as part of China. It has 41
+// in the medium tier; the State of Palestine is the one COUNTRY_NAMES leaves out.
+eq('HDI countries',ranked.length,191);
 eq('very high HDI',HDI_TIERS['Very High'].length,81);
 eq('high HDI',HDI_TIERS['High'].length,45);
-eq('medium HDI',HDI_TIERS['Medium'].length,41);
+eq('medium HDI',HDI_TIERS['Medium'].length,40);
 eq('low HDI',HDI_TIERS['Low'].length,25);
 eq('without an HDI level',countries.filter(n=>!ranked.includes(n)).sort().join(', '),
   'Falkland Is., Greenland, Kosovo, Monaco, New Caledonia, North Korea, Puerto Rico, Taiwan, Vatican City');
@@ -224,10 +227,10 @@ const without=(l)=>l.filter(n=>!SMALL_COUNTRIES.includes(n)).length;
 check('small countries: every name is a country, once',!strangers(SMALL_COUNTRIES).length&&!repeats(SMALL_COUNTRIES).length,
   [...strangers(SMALL_COUNTRIES),...repeats(SMALL_COUNTRIES)].join());
 eq('small countries',SMALL_COUNTRIES.length,35);
-eq('countries without the small ones',without(countries),166);
-eq('HDI countries without the small ones',without(ranked),160);
+eq('countries without the small ones',without(countries),165);
+eq('HDI countries without the small ones',without(ranked),159);
 eq('the same by continent',Object.entries(CONTINENT_COUNTRIES).map(([k,l])=>`${k} ${without(l)}`).join(', '),
-  'africa 49, asia 46, europe 39, north_america 16, south_america 13, oceania 3');
+  'africa 49, asia 45, europe 39, north_america 16, south_america 13, oceania 3');
 for (const [k,l] of Object.entries(CITY_QUIZZES))
   check(`${k}: no repeated names`,new Set(l.map(c=>c.name)).size===l.length);
 const ids=CATEGORIES.flatMap(c=>[c.id,...(c.subs||[]).map(x=>x.id)]);

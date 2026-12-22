@@ -84,8 +84,8 @@ that Samoa and Tonga aren't on the opposite edge from Fiji.
 
 The All countries and Development (HDI) menus share a checkbox, "Include small island
 countries and city-states". It is checked by default, because the guide asks for every
-country. Unchecked, both quizzes leave out the 35 `SMALL_COUNTRIES` in `data.js`: 166
-countries instead of 201, and 160 with an HDI instead of 192. The user chose that list,
+country. Unchecked, both quizzes leave out the 35 `SMALL_COUNTRIES` in `data.js`: 165
+countries instead of 200, and 159 with an HDI instead of 191. The user chose that list,
 so ask before changing it. World regions and the city quizzes ignore the setting.
 
 In `app.js`, `asked()` is the filter. Everything that lists countries for those two
@@ -267,11 +267,14 @@ a student would actually be graded against.
   ≥0.800, High 0.700–0.799, Medium 0.550–0.699, Low <0.550. Lists are
   ordered by descending HDI. Borderline countries move tiers between report
   years, so re-check against the source rather than from memory. Covers the
-  192 countries in `COUNTRY_NAMES` that UNDP ranks. The comment above it says
+  191 countries in `COUNTRY_NAMES` that UNDP ranks. The comment above it says
   who is left out and why.
 - **Countries** (`COUNTRY_NAMES`) — the guide says "All Countries - yes, all
-  of them": the 193 UN members, Vatican City, Palestine, Taiwan and Kosovo,
-  plus four large territories. 201 in all.
+  of them": the 193 UN members, Vatican City, Taiwan and Kosovo, plus four
+  large territories. 200 in all. The State of Palestine is left out, and the
+  West Bank and Gaza are drawn and scored as part of Israel (`MAP_MERGES` in
+  `data.js`), because the user chose that. UN M49, UNDP and Natural Earth differ, so don't
+  "correct" it from them, and ask before changing it.
 - **Continents** (`CONTINENT_COUNTRIES`) — UN M49. Every mapped country
   must appear in exactly one continent.
 - **Regions** (`WORLD_REGIONS`) — the 15 regions named in the guide.
@@ -294,7 +297,7 @@ a student would actually be graded against.
 
 After touching `data.js`, run `node test_geometry.js`, and sanity-check
 counts in the browser console: `Object.values(HDI_TIERS).flat().length`
-should be 192, and `Object.values(CONTINENT_COUNTRIES).flat().length`
-should equal `Object.keys(COUNTRY_NAMES).length` (201). The home screen's
+should be 191, and `Object.values(CONTINENT_COUNTRIES).flat().length`
+should equal `Object.keys(COUNTRY_NAMES).length` (200). The home screen's
 HDI count is computed from `HDI_TIERS` itself, so it can't catch a mistake
 there.

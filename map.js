@@ -307,14 +307,24 @@ const MapView = (() => {
     };
   }
 
+  // Makes one country part of another, as listed in MAP_MERGES in data.js. Done on
+  // the atlas's shared arcs, so the border between them goes.
+  function mergeInto(topo, countries, { from, into }) {
+    const source = countries.find((c) => c.id === from);
+    return countries.filter((c) => c !== source)
+      .map((c) => (c.id === into ? { ...c, ...topojson.mergeArcs(topo, [c, source]) } : c));
+  }
+
   // Returns a function that makes the world map centered on a longitude, a step
   // at a time.
-  // `additions` are countries the atlas lacks. Antarctica is left out: nothing
-  // on either study guide is there, and it takes a sixth of the height.
-  function worldBuilder(topo, additions) {
+  // `additions` are countries the atlas lacks, and `merges` go to mergeInto().
+  // Antarctica is left out: nothing on either study guide is there, and it takes
+  // a sixth of the height.
+  function worldBuilder(topo, additions, merges) {
     const all = {
       type: "GeometryCollection",
-      geometries: topo.objects.countries.geometries.filter((c) => c.properties.name !== "Antarctica"),
+      geometries: merges.reduce((countries, m) => mergeInto(topo, countries, m), topo.objects.countries.geometries)
+        .filter((c) => c.properties.name !== "Antarctica"),
     };
     const features = [...topojson.feature(topo, all).features, ...additions];
     const land = topojson.merge(topo, all.geometries);
@@ -1234,7 +1244,7 @@ const MapView = (() => {
   // ---------------------------------------------------------
   // Setup
   // ---------------------------------------------------------
-  function init(stageEl, { world, us, includeState, additions }) {
+  function init(stageEl, { world, us, includeState, additions, merges }) {
     stage = stageEl;
     const css = getComputedStyle(document.documentElement);
     for (const name of ["sea", "waterline", "graticule", "land", "border", "soft-border", "coast"]) {
@@ -1247,7 +1257,7 @@ const MapView = (() => {
     svg = d3.select(stage).select("svg");
     layer = svg.select(".marks");
 
-    const worldCenteredOn = worldBuilder(world, additions);
+    const worldCenteredOn = worldBuilder(world, additions, merges);
     bases = { world: finish(worldCenteredOn(0)), us: finish(buildUS(us, includeState)) };
     builders = { pacific: worldCenteredOn(160) };
 

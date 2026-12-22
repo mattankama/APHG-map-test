@@ -8,8 +8,11 @@
 // ISO 3166-1 numeric code → country display name
 //
 // "All countries, yes, all of them": the 193 UN members, then Vatican City,
-// Palestine, Taiwan and Kosovo, and four territories large enough to be asked
-// about (Greenland, New Caledonia, Puerto Rico, Falkland Islands).
+// Taiwan and Kosovo, and four territories large enough to be asked about
+// (Greenland, New Caledonia, Puerto Rico, Falkland Islands).
+//
+// The State of Palestine (275) is not listed, although UN M49 and UNDP list it.
+// That is the site owner's choice, not a source's. See MAP_MERGES.
 // -----------------------------------------------------------
 const COUNTRY_NAMES = {
   4: "Afghanistan", 8: "Albania", 12: "Algeria", 24: "Angola", 32: "Argentina",
@@ -36,7 +39,7 @@ const COUNTRY_NAMES = {
   499: "Montenegro", 504: "Morocco", 508: "Mozambique", 104: "Myanmar",
   516: "Namibia", 524: "Nepal", 528: "Netherlands", 540: "New Caledonia",
   554: "New Zealand", 558: "Nicaragua", 562: "Niger", 566: "Nigeria",
-  578: "Norway", 512: "Oman", 586: "Pakistan", 275: "Palestine", 591: "Panama",
+  578: "Norway", 512: "Oman", 586: "Pakistan", 591: "Panama",
   598: "Papua New Guinea", 600: "Paraguay", 604: "Peru", 608: "Philippines",
   616: "Poland", 620: "Portugal", 630: "Puerto Rico", 634: "Qatar",
   642: "Romania", 643: "Russia", 646: "Rwanda", 682: "Saudi Arabia",
@@ -101,7 +104,7 @@ const CONTINENT_COUNTRIES = {
     "Cambodia", "China", "Cyprus", "Georgia", "India", "Indonesia", "Iran",
     "Iraq", "Israel", "Japan", "Jordan", "Kazakhstan", "Kuwait", "Kyrgyzstan",
     "Laos", "Lebanon", "Malaysia", "Mongolia", "Myanmar", "Nepal", "North Korea",
-    "Oman", "Pakistan", "Palestine", "Philippines", "Qatar", "Saudi Arabia",
+    "Oman", "Pakistan", "Philippines", "Qatar", "Saudi Arabia",
     "South Korea", "Sri Lanka", "Syria", "Taiwan", "Tajikistan", "Thailand",
     "Timor-Leste", "Turkey", "Turkmenistan", "United Arab Emirates",
     "Uzbekistan", "Vietnam", "Yemen", "Bahrain", "Maldives", "Singapore"
@@ -141,7 +144,7 @@ const CONTINENT_COUNTRIES = {
 // In: the 30 smallest countries by area except Luxembourg, and six islands that
 // are a little bigger: the Bahamas, Trinidad and Tobago, Fiji, New Caledonia, the
 // Solomon Islands and Vanuatu.
-// Not in: small countries on a mainland (Luxembourg, Brunei, Palestine, Kosovo),
+// Not in: small countries on a mainland (Luxembourg, Brunei, Kosovo),
 // larger islands (Cyprus, Jamaica, Timor-Leste), and the other island territories
 // (Puerto Rico, Falkland Islands).
 const SMALL_COUNTRIES = [
@@ -188,6 +191,13 @@ const MAP_ADDITIONS = [{
     ]
   }
 }];
+
+// Countries on the 1:50m map that are drawn, and scored, as part of another: all
+// the land of `from` joins `into`, with no border between them.
+//
+// The West Bank and Gaza as part of Israel is the site owner's choice. Natural
+// Earth, the UN and UNDP all show them as Palestinian territory.
+const MAP_MERGES = [{ from: "275", into: "376" }];
 
 // -----------------------------------------------------------
 // Point-based quiz data
@@ -522,7 +532,7 @@ const WORLD_REGIONS = {
   "Middle East": [
     "Saudi Arabia", "Iran", "Iraq", "Israel", "Jordan", "Lebanon", "Syria",
     "Yemen", "Oman", "United Arab Emirates", "Qatar", "Kuwait", "Turkey",
-    "Egypt", "Cyprus", "Palestine", "Bahrain"
+    "Egypt", "Cyprus", "Bahrain"
   ],
   "South East Asia": [
     "Vietnam", "Thailand", "Myanmar", "Cambodia", "Laos", "Malaysia",
@@ -648,7 +658,8 @@ const REGION_LOOKS = {
 //   Taiwan, Kosovo, and the dependent territories Greenland, New Caledonia,
 //   Puerto Rico, Falkland Is.
 // UNDP also ranks Hong Kong (0.970, very high). It is left out because the
-//   map treats it as part of China.
+//   map treats it as part of China. The State of Palestine (medium), which it
+//   ranks too, is left out because it isn't in COUNTRY_NAMES.
 // -----------------------------------------------------------
 const HDI_TIERS = {
   "Very High": [   // 81 countries, HDI 0.802–0.975
@@ -678,8 +689,8 @@ const HDI_TIERS = {
     "Samoa", "South Africa", "Philippines", "Libya", "Morocco", "Belize",
     "Marshall Islands", "Venezuela", "Bhutan", "Cabo Verde", "India"
   ],
-  "Medium": [   // 41 countries, HDI 0.554–0.696
-    "Iraq", "Tuvalu", "Nauru", "Nicaragua", "Palestine", "Eswatini",
+  "Medium": [   // 40 countries, HDI 0.554–0.696
+    "Iraq", "Tuvalu", "Nauru", "Nicaragua", "Eswatini",
     "Bangladesh", "El Salvador", "Kiribati", "Eq. Guinea", "Guatemala",
     "Timor-Leste", "Congo", "São Tomé and Príncipe", "Ghana", "Kenya",
     "Nepal", "Honduras", "Cambodia", "Zimbabwe", "Angola", "Comoros",

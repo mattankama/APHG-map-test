@@ -856,7 +856,7 @@ function hint(text) {
 // ------------------------------------------------------------
 function finish() {
   const { cat, mode, correct, items, missed } = quiz;
-  // 200 of 201 is not 100%.
+  // 199 of 200 is not 100%.
   const pct = correct === items.length ? 100 : Math.min(99, Math.round((correct / items.length) * 100));
   const before = bestScore(scoreId(cat.id));
   saveBest(scoreId(cat.id), pct);
@@ -1429,7 +1429,10 @@ async function init() {
       d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json"),
       d3.json("https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json"),
     ]);
-    MapView.init($("stage"), { world, us, additions: MAP_ADDITIONS, includeState: (name) => !OUTSIDE_THE_STATES.has(name) });
+    MapView.init($("stage"), {
+      world, us, additions: MAP_ADDITIONS, merges: MAP_MERGES,
+      includeState: (name) => !OUTSIDE_THE_STATES.has(name),
+    });
   } catch (error) {
     console.error(error);
     document.body.classList.add("no-map");
