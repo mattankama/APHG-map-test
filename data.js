@@ -846,7 +846,7 @@ const CATEGORIES = [
   {
     id: "countries", semester: "fall", name: "All countries",
     type: "country", meta: "{n}, by continent",
-    about: "Yes, all of them. Take a continent at a time.",
+    about: "Choice to break them up by continent.",
     aboutWithout: "All but the small islands and city-states.",
     intro: "{n} countries. A ring marks each one too small to see.",
     view: [-12, 34, 44, 66], thumb: [-4, 42, 24, 56],
