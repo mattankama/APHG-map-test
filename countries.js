@@ -23,6 +23,3 @@ function countryOf(feature) {
   if (COUNTRY_PARTS[name]) return COUNTRY_PARTS[name].of;
   return COUNTRY_NAMES[Number(feature.id)] || (LISTED_COUNTRIES.has(name) ? name : null);
 }
-
-// What the checkbox on the country and HDI pages leaves. See SMALL_COUNTRIES.
-const withoutSmall = (names) => names.filter((n) => !SMALL_COUNTRIES.includes(n));

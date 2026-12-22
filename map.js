@@ -10,8 +10,8 @@
    wide) and never again. Fitting, zooming, resizing and the small home
    previews are all just transforms of that base.
 
-   app.js says what the map shows with show(), and gets clicks back through
-   onClick. Nothing here knows about quizzes.
+   app.js and modes.js say what the map shows with show(), and app.js gets clicks
+   back through onClick. Nothing here knows about quizzes.
    ============================================================ */
 
 // Calls back when the browser has nothing better to do. Safari may lack this.
@@ -1417,7 +1417,7 @@ const MapView = (() => {
     requestRender();
   }
 
-  // Everything app.js puts on the map goes through here. What is left out stays as
+  // Everything that's put on the map goes through here. What is left out stays as
   // it was.
   //
   // scene = {

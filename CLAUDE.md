@@ -48,8 +48,8 @@ order by `index.html`:
 - `data.js`: every quiz item except the US states (from `us-atlas`) and the
   zones. This is where accuracy lives. `CATEGORIES` lists
   the quizzes, and the comment above it explains each field.
-- `countries.js`: which country a shape on the map counts as (`countryOf()`), its
-  full name, and `withoutSmall()`. Goes by the lists in `data.js`. No DOM.
+- `countries.js`: which country a shape on the map counts as (`countryOf()`), and its
+  full name. Goes by the lists in `data.js`. No DOM.
 - `zones.js`: climate and agriculture zones. **Generated, don't edit.** See
   "Zone maps" below.
 - `geometry.js`: distances to places and their outlines, as pure functions. No DOM.
@@ -59,16 +59,21 @@ order by `index.html`:
   can run it. The only file besides `map.js` that uses `geometry.js`.
 - `map.js`: `MapView`, the one map that all four screens share. A canvas for
   land and color, an SVG on top for dots, lines and labels. Knows nothing
-  about quizzes. `app.js` says what it shows with one call, `MapView.show()`, which
-  puts the parts in the right order; the comment above it lists them. A click comes
-  back as one object, which the comment above `describe()` explains. The map can
-  be dragged and zoomed on every screen; on the home screen and menus that is all
-  it does (`explore` in `setInteractive()`), and in one column it stays still
+  about quizzes. `modes.js` and `app.js` say what it shows with one call,
+  `MapView.show()`, which puts the parts in the right order; the comment above it lists
+  them. A click comes back as one object, which the comment above `describe()` explains.
+  The map can be dragged and zoomed on every screen; on the home screen and menus that
+  is all it does (`explore` in `setInteractive()`), and in one column it stays still
   outside a quiz so that dragging scrolls.
   See "Drawing speed" below before changing how it draws.
-- `app.js`: screens, quiz flow, best scores. `MODES` defines how each kind of
-  quiz asks and shows its answers. Start there to add one. If it's answered by
-  clicking the map, `judge.js` needs a case for it too.
+- `modes.js`: `MODES`, which has everything that is particular to a kind of quiz: its
+  questions, how it shows the answers, and its home map, menu, study key and results.
+  The comment above it explains each field. Also `QUIZZES`, every quiz by id. It uses
+  the DOM, d3, `MapView` and `app.js` only inside functions, so that
+  `test_geometry.js` can load it.
+- `app.js`: screens, quiz flow, best scores, the checkbox for small countries. The same
+  for every kind of quiz: whatever differs belongs in `MODES`, not in a check of a
+  quiz's `type` or `id` here.
 - `style.css`: this app's styles, on top of `design-system/`.
 
 The address picks the screen: `#climate` is a menu, `#megacities` starts a
@@ -98,9 +103,11 @@ country. Unchecked, both quizzes leave out the 35 `SMALL_COUNTRIES` in `data.js`
 countries instead of 200, and 159 with an HDI instead of 191. The user chose that list,
 so ask before changing it. World regions and the city quizzes ignore the setting.
 
-In `app.js`, `asked()` is the filter: `withoutSmall()` from `countries.js`, but only
-while the box is unchecked. Everything that lists countries for those two
-quizzes has to go through it or `countryNames()`: questions, counts, rings and study maps.
+Only `app.js` knows about the checkbox. `leftOutOf()` turns it into a list of the
+countries to leave out, `leftOut`, which is empty for quizzes that ignore the setting.
+In `modes.js`, `countriesAsked(cat, leftOut)` is the one place to get a quiz's
+countries: questions, counts, rings and study maps all use it. A kind of quiz has the
+checkbox if it has `countries` in `MODES`.
 A click on a country that was left out gets a hint and isn't scored.
 
 The setting is saved as `mapstudy_small_countries` (`yes` or `no`). `scoreId()` gives a
@@ -109,10 +116,11 @@ countries, so it keeps one.
 
 ## Home screen maps
 
-Pointing at a quiz on the home screen shows a map of it (`previewOnHome()` and
-`overview()` in `app.js`). **Everything the quiz asks about has to be marked and
-named there**, with these exceptions: climate, agriculture, US crops and HDI have a
-key once opened. When adding an item, check that its name shows. In `data.js`:
+Pointing at a quiz on the home screen shows a map of it (`previewOnHome()` in `app.js`,
+which draws the `overview()` of its kind in `modes.js`). **Everything the quiz asks
+about has to be marked and named there**, with these exceptions: climate, agriculture,
+US crops and HDI have a key once opened. When adding an item, check that its name
+shows. In `data.js`:
 
 - `outline` on each of the `deserts`: what gets highlighted. See "Place outlines".
 - `inland` on a body of water the base map doesn't draw. It gets a dot.
@@ -171,6 +179,15 @@ from script (another process does it later); late frames are the only sign.
 | `country`, `state` | Click Chad | that country or state |
 | `region` | Click any country in South Asia | any member |
 | `hdi` | What is the HDI level of Chad? | multiple choice |
+
+To add a type:
+
+1. Add an entry to `MODES` in `modes.js`. The comment above it says which fields every
+   type needs, and which are only for types that a category has, and not just its subs.
+2. If it's answered by clicking the map, add a case to `judgeClick()` in `judge.js`.
+3. Use it as the `type` of a category or sub in `data.js`.
+
+`app.js` needs no change. `test_geometry.js` checks that nothing is missing.
 
 The rules for clicks are in `judge.js`, one function for each type. A click that
 can't be an answer (open ocean in a country quiz, far from every dot in a city quiz)

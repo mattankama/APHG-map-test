@@ -710,12 +710,14 @@ const HDI_TIERS = {
 //   id        storage key for best scores. Never rename one: it would
 //             orphan the scores people already have.
 //   semester  which study guide the category comes from
-//   type      which quiz mode in app.js runs it
+//   type      which kind of quiz it is, a key of MODES in modes.js
+//   dataKey   which of the lists for that kind it asks about, if there are several
 //   map       "world" (default), "pacific" (the same, centered on the date
 //             line, for Oceania) or "us"
 //   water     label its places in italics, as atlases do for water
 //   meta      the line under its name, where {n} is the number of
 //             questions. Defaults to "{n} <units>".
+//   units     what the questions are about, as it reads after their number
 //   about     the caption beside the home map
 //   aboutWithout  the same while SMALL_COUNTRIES are left out, if it differs
 //   intro     the paragraph on its own page, if it has subs. {n} as in meta
@@ -726,6 +728,9 @@ const HDI_TIERS = {
 //   thumb     the same, for its small preview
 //   subs      choices offered before the quiz starts; each is merged
 //             over its category
+//   main      the id of the sub that stands for the whole category, if one does.
+//             The home screen shows its best score, and the category's own page
+//             starts with its `view`.
 // -----------------------------------------------------------
 const CATEGORIES = [
   {
@@ -841,7 +846,7 @@ const CATEGORIES = [
   },
   {
     id: "countries", semester: "fall", name: "All countries",
-    type: "country", meta: "{n}, by continent",
+    type: "country", meta: "{n}, by continent", units: "countries", main: "countries_all",
     about: "Choice to break them up by continent.",
     aboutWithout: "All but the small islands and city-states.",
     intro: "{n} countries. A ring marks each one too small to see.",

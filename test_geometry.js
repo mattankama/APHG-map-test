@@ -1,6 +1,6 @@
 const fs=require('fs');
 // These are plain browser scripts, so load them as globals.
-for (const f of ['outlines.js','data.js','countries.js','zones.js','geometry.js','judge.js'])
+for (const f of ['outlines.js','data.js','countries.js','zones.js','geometry.js','judge.js','modes.js'])
   (0,eval)(fs.readFileSync(__dirname+'/'+f,'utf8').replace(/^const /gm,'var '));
 const find=(cat,n)=>POINT_QUIZZES[cat].find(x=>x.name===n);
 let fails=0;
@@ -227,10 +227,6 @@ eq('without an HDI level',countries.filter(n=>!ranked.includes(n)).sort().join('
 check('small countries: every name is a country, once',!strangers(SMALL_COUNTRIES).length&&!repeats(SMALL_COUNTRIES).length,
   [...strangers(SMALL_COUNTRIES),...repeats(SMALL_COUNTRIES)].join());
 eq('small countries',SMALL_COUNTRIES.length,35);
-eq('countries without the small ones',withoutSmall(countries).length,165);
-eq('HDI countries without the small ones',withoutSmall(ranked).length,159);
-eq('the same by continent',Object.entries(CONTINENT_COUNTRIES).map(([k,l])=>`${k} ${withoutSmall(l).length}`).join(', '),
-  'africa 49, asia 45, europe 39, north_america 16, south_america 13, oceania 3');
 for (const [k,l] of Object.entries(CITY_QUIZZES))
   check(`${k}: no repeated names`,new Set(l.map(c=>c.name)).size===l.length);
 const ids=CATEGORIES.flatMap(c=>[c.id,...(c.subs||[]).map(x=>x.id)]);
@@ -500,6 +496,70 @@ const notStates=Object.keys(STATE_SPOTS).filter(n=>!NORTHEAST.includes(n));
 check('states named off the coast are real ones',!notStates.length,notStates.join());
 eq('waters the base map lacks',POINT_QUIZZES.bodies_of_water.filter(p=>p.inland).map(p=>p.name).sort().join(', '),
   'Aral Sea, Great Lakes, Lake Chad, Lake Victoria');
+
+console.log('\n--- THE KINDS OF QUIZ ---');
+const quizzes=Object.values(QUIZZES), none=(label,bad)=>check(label,!bad.length,bad.join());
+const idsOf=(l)=>l.map(q=>q.id);
+// A sub without one already stops modes.js from loading.
+none('every category and sub has a kind',idsOf(quizzes.filter(q=>!modeOf(q))));
+for (const [k,m] of Object.entries(MODES))
+  none(`${k}: has all that a kind needs`,['next','items','title','prompt','show','legend',...(m.choices?['answer']:['clicked'])]
+    .filter(f=>m[f]===undefined));
+none('every category has a map for the home screen',idsOf(CATEGORIES.filter(c=>!modeOf(c).overview)));
+none('every category that shows a number has one',idsOf(CATEGORIES.filter(c=>!modeOf(c).count&&
+  (/{n}/.test((c.meta||'{n}')+c.intro)||modeOf(c).subsArePlaces))));
+none('every category has a line under its name',idsOf(CATEGORIES.filter(c=>!c.meta&&!c.units)));
+none('a sub that stands for its category is one of its own',idsOf(CATEGORIES.filter(c=>c.main&&!c.subs.some(x=>x.id===c.main))));
+eq('titles',['megacities','climate_find','countries_all','countries_asia'].map(id=>QUIZZES[id].title).join('; '),
+  'Megacities; Climate regions, find the zone; All countries; Countries in Asia');
+
+// The checkbox for small countries. World regions always has them.
+eq('quizzes with the checkbox',idsOf(CATEGORIES.filter(c=>modeOf(c).countries)).join(),'countries,development');
+const numbered=quizzes.filter(q=>modeOf(q).count&&(!q.parent||modeOf(q).subsArePlaces));
+const numbers=(l,leftOut)=>l.map(q=>`${q.id} ${modeOf(q).count(q,leftOut)}`).join(', ');
+const [byName,others]=[true,false].map(yes=>numbered.filter(q=>Boolean(modeOf(q).countries)===yes));
+eq('countries',numbers(byName,[]),'countries 200, countries_all 200, countries_africa 54, countries_asia 48, countries_europe 45, '+
+  'countries_na 25, countries_sa 13, countries_oceania 15, development 191');
+eq('countries without the small ones',numbers(byName,SMALL_COUNTRIES),'countries 165, countries_all 165, countries_africa 49, '+
+  'countries_asia 45, countries_europe 39, countries_na 16, countries_sa 13, countries_oceania 3, development 159');
+const lists={...POINT_QUIZZES,...CITY_QUIZZES,climate:ZONE_MAPS.climate.zones,agriculture:ZONE_MAPS.agriculture.zones,
+  chokepoints:CHOKEPOINTS,regions:Object.keys(WORLD_REGIONS)};
+eq('other quizzes that show a number',idsOf(others).sort().join(),Object.keys(lists).sort().join());
+for (const leftOut of [[],SMALL_COUNTRIES]) {
+  const which=leftOut.length?', without small countries':'';
+  none(`the others have all that is in the data${which}`,idsOf(others.filter(q=>modeOf(q).count(q,leftOut)!==lists[q.id].length)));
+  none(`as many questions as each says${which}`,idsOf(numbered.filter(q=>
+    new Set(modeOf(q).items(q,leftOut).map(i=>i.name)).size!==modeOf(q).count(q,leftOut))));
+}
+none('no question about a country that is left out',idsOf(byName.filter(q=>
+  modeOf(q).items(q,SMALL_COUNTRIES).some(i=>SMALL_COUNTRIES.includes(i.name)))));
+none('every HDI question has the right answer',MODES.hdi.items(QUIZZES.hdi,[])
+  .filter(i=>!HDI_TIERS[MODES.hdi.answer(i)].includes(i.name)).map(i=>i.name));
+
+stateFeatures.set('Utah',land('Utah')); // indexFeatures() does this from the map
+const clicked=quizzes.filter(q=>!q.subs&&!modeOf(q).choices).map(cat=>{
+  const items=modeOf(cat).items(cat,[]);
+  return {id:cat.id,verdict:judgeClick({cat,items,leftOut:[]},items[0],at(0,0))};
+});
+none('judge.js knows every kind that is answered by clicking',idsOf(clicked.filter(q=>!q.verdict)));
+eq('the kinds that are',Object.keys(MODES).filter(k=>!MODES[k].choices).join(),'point,waterway,city,country,state,region,zone,crop');
+
+const dotted=quizzes.filter(q=>['city','waterway'].includes(q.type)); // the others need the map
+none('every city and chokepoint is named on the home map',idsOf(dotted.filter(q=>modeOf(q).overview(q,[]).marks.labels.length!==modeOf(q).count(q,[]))));
+
+const keyOf=(q)=>modeOf(q).key(q);
+// Columns are separated by |, and what is in one by /
+const read=(id)=>keyOf(QUIZZES[id]).columns.map(c=>c.map(({heading,swatches=[],text})=>
+  [heading,...swatches.map(s=>s.name),text].filter(Boolean).join('; ')).join(' / ')).join(' | ');
+eq('climate key',read('climate'),'Tropical; Tropical rainy; Tropical wet and dry | Dry; Semiarid; Arid | '+
+  'Warm Mid-Latitude; Dry summer subtropical; Humid subtropical; Marine west coast | '+
+  'Cold Mid-Latitude; Humid continental, warm summer; Humid continental, cool summer; Subarctic | '+
+  'Polar; Arctic; Ice cap / Mountains; Highland');
+eq('HDI key',read('development'),'Very high, 0.800 and up | High, 0.700 to 0.799 | Medium, 0.550 to 0.699 | Low, below 0.550 | Not in this quiz');
+const swatches=[...Object.values(MODES).flatMap(m=>m.legend||[]),
+  ...CATEGORIES.filter(c=>modeOf(c).key).flatMap(c=>keyOf(c).columns.flat().flatMap(x=>x.swatches||[]))];
+none('every color in a legend or key is a zone\'s own or in style.css',
+  swatches.filter(({color:c})=>!/^#[0-9a-f]{6}$/.test(c)&&!css.includes(`--${c}:`)).map(s=>`${s.name}: ${s.color}`));
 
 console.log(fails? `\n${fails} FAILURE(S)` : '\nAll checks passed.');
 process.exit(fails?1:0);
