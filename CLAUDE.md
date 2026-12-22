@@ -52,17 +52,23 @@ order by `index.html`:
   full name, and `withoutSmall()`. Goes by the lists in `data.js`. No DOM.
 - `zones.js`: climate and agriculture zones. **Generated, don't edit.** See
   "Zone maps" below.
-- `geometry.js`: "is this click right?" as pure functions. No DOM.
+- `geometry.js`: distances to places and their outlines, as pure functions. No DOM.
+- `judge.js`: "is this click right?" for every kind of quiz. `judgeClick()` takes the
+  quiz, the question and what the map says was clicked, and returns a verdict or a
+  hint. The comment at the top lists them. No DOM and no map, so `test_geometry.js`
+  can run it. The only file besides `map.js` that uses `geometry.js`.
 - `map.js`: `MapView`, the one map that all four screens share. A canvas for
   land and color, an SVG on top for dots, lines and labels. Knows nothing
   about quizzes. `app.js` says what it shows with one call, `MapView.show()`, which
-  puts the parts in the right order; the comment above it lists them. The map can
+  puts the parts in the right order; the comment above it lists them. A click comes
+  back as one object, which the comment above `describe()` explains. The map can
   be dragged and zoomed on every screen; on the home screen and menus that is all
   it does (`explore` in `setInteractive()`), and in one column it stays still
   outside a quiz so that dragging scrolls.
   See "Drawing speed" below before changing how it draws.
 - `app.js`: screens, quiz flow, best scores. `MODES` defines how each kind of
-  quiz asks, judges and shows its answers. Start there to add one.
+  quiz asks and shows its answers. Start there to add one. If it's answered by
+  clicking the map, `judge.js` needs a case for it too.
 - `style.css`: this app's styles, on top of `design-system/`.
 
 The address picks the screen: `#climate` is a menu, `#megacities` starts a
@@ -166,17 +172,19 @@ from script (another process does it later); late frames are the only sign.
 | `region` | Click any country in South Asia | any member |
 | `hdi` | What is the HDI level of Chad? | multiple choice |
 
-A click that can't be an answer (open ocean in a country quiz, far from every
-dot in a city quiz) returns a `hint` and is not scored.
+The rules for clicks are in `judge.js`, one function for each type. A click that
+can't be an answer (open ocean in a country quiz, far from every dot in a city quiz)
+returns a `hint` and is not scored.
 
 ### Countries too small to see
 
 About 35 countries are under 1.2° across, some of them a fraction of a pixel.
 In the country quizzes each gets a ring (a dot with a `feature`, in `map.js`),
 which goes away once the map is close enough to show the country itself.
-`ringAt()` decides when a click means the ring and not the land under it.
-Where a click could mean several countries, `isCrowded()` makes the map zoom in
-and ask again, without scoring it.
+In `map.js`, `ringAt()` decides when a click means the ring and not the land under
+it, and `isCrowded()` whether it could mean several countries. They reach `judge.js`
+as `ring` and `crowded` on the click. A crowded one makes the map zoom in and ask
+again, without scoring it, unless it's right on the country asked for.
 
 ## Quiz item geometry
 

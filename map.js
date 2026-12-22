@@ -27,7 +27,10 @@ const MapView = (() => {
   const FINEST = 16;                 // level of detail that keeps every point
   const STRETCH = 48;                // segments of a line that are drawn or skipped together
   const DOT_REACH = 48;              // px: how far a click may be from a dot
-  const RING_REACH = 9;              // px: the same for the ring around a tiny country
+  // px: how far a click may be from a small country, or from the middle of its ring.
+  // One number, so that a country is no harder to click once the map is too close
+  // for its ring to show.
+  const CLICK_REACH = 9;
   const TINY = 3.5;                  // base units, about 1.2 degrees: gets a ring
   const CLOSE_UP = 22;               // base units, about 8 degrees: comeCloser() shows this much each way
 
@@ -767,6 +770,7 @@ const MapView = (() => {
   // A dot with a `feature` is a ring around a tiny country. It goes away once
   // the map is close enough to see the country itself.
   // Every `feature` and `inside` has to be on the map that's showing.
+  // A dot can have other fields too. describe() hands back the dot as it was given.
   function marks({ dots = [], lines = [], labels = [] } = {}) {
     labels = labels.map((l) => ({ ...l, xy: l.xy || base.projection(l.at) })).filter((l) => l.xy).map((l) => {
       if (!l.inside) return l;
@@ -775,7 +779,7 @@ const MapView = (() => {
     });
     const leaders = labels.filter((l) => l.aside).map((l) => ({ path: [l.at, l.aside], cls: "leader", of: l }));
     marked = {
-      dots: dots.map((d) => ({ r: 5, ...d, xy: base.projection(d.at), size: d.feature ? sizeIn(base, d.feature) : 0 }))
+      dots: dots.map((d) => ({ r: 5, ...d, given: d, xy: base.projection(d.at), size: d.feature ? sizeIn(base, d.feature) : 0 }))
         .filter((d) => d.xy),
       lines: [...lines, ...leaders].map((l) => ({ ...l, d: linePath(l.path), points: l.path.map((p) => base.projection(p)) })),
       labels,
@@ -1201,7 +1205,7 @@ const MapView = (() => {
   // The ring a click means, if any. On another country it has to be on the
   // ring itself. At sea it can be a little off, unless some coast is closer.
   function ringAt(x, y) {
-    const [ring] = ringsNear(x, y, RING_REACH);
+    const [ring] = ringsNear(x, y, CLICK_REACH);
     if (!ring) return null;
     const gap = ring.distance - ring.r, under = featureAt(x, y);
     if (under && !isTiny(under)) return gap <= 1 ? ring : null;
@@ -1211,7 +1215,7 @@ const MapView = (() => {
 
   // Is there too much in too little space to say which country a click means?
   function isCrowded(x, y) {
-    const ring = ringAt(x, y), [, second] = ringsNear(x, y, RING_REACH * 2);
+    const ring = ringAt(x, y), [, second] = ringsNear(x, y, CLICK_REACH * 2);
     if (ring && second && second.distance - ring.distance < 4) return true;
     const around = new Set();
     for (const r of [0, 1.5, 3]) {
@@ -1230,15 +1234,33 @@ const MapView = (() => {
     return around.size > 1 && [...around].some(isSmall);
   }
 
+  // Index of the dot a click chooses, or -1
   function dotAt(x, y) {
     return nearestDot(marked.dots.map((d) => T.apply(d.xy)), x, y, DOT_REACH);
   }
 
+  // Everything about a click that a quiz might go by, so that judging it needs no map:
+  //   x, y      where it was, in px
+  //   lng, lat  the place there
+  //   feature   the country or state right under it, or null
+  //   near      that, or else the closest one within reach, or null
+  //   ring      the tiny country whose ring it means, or null
+  //   dot       the nearest dot within reach, as marks() was given it, or null
+  //   crowded   whether it could mean several countries
+  //   kmPerPx   how many km a pixel is there
   function describe(event) {
     const [x, y] = d3.pointer(event, svg.node());
     const at = base.projection.invert(T.invert([x, y]));
     if (!at || !isFinite(at[0]) || !isFinite(at[1])) return null;
-    return { x, y, lng: at[0], lat: at[1], feature: featureAt(x, y) };
+    const [lng, lat] = at, feature = featureAt(x, y), ring = ringAt(x, y), dot = marked.dots[dotAt(x, y)];
+    return {
+      x, y, lng, lat, feature,
+      near: feature || featureNear(x, y, CLICK_REACH),
+      ring: ring && ring.feature,
+      dot: dot ? dot.given : null,
+      crowded: isCrowded(x, y),
+      kmPerPx: kmPerPx(lat, lng),
+    };
   }
 
   function kmPerPx(lat, lng) {
@@ -1448,8 +1470,7 @@ const MapView = (() => {
   }
 
   return {
-    init, show, getReady, thumbnail, resize: () => resize(), dotAt, ringAt, isCrowded, featureNear, kmPerPx,
-    comeCloser, hardToSee, isTiny,
+    init, show, getReady, thumbnail, resize: () => resize(), comeCloser, hardToSee, isTiny,
     // Is comeCloser() still on its way?
     isMoving: () => Boolean(moving || flight),
     isComingCloser: () => Boolean(flight && flight.closer),

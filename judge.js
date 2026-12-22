@@ -1,0 +1,137 @@
+/* ============================================================
+   judge.js — is this click a right answer?
+   Goes by the question and by what the map says is around the click.
+   No DOM and no map. test_geometry.js runs every kind of quiz.
+
+   judgeClick(quiz, item, hit)
+     quiz   { cat, items, leftOut }: its category, all of its questions, and the
+            names of the countries it leaves out, often none
+     item   the question
+     hit    what was clicked, as MapView.describe() returns it
+
+   returns one of
+     { ok, picked, state }
+            `picked` is what they chose: a place, city or zone from the data, or
+            the name of a country or state. It's null if there's nothing to name,
+            as in open water. `state` is only for crops: the state that this
+            answer marks.
+     { hint, closer }
+            This can't be an answer, so say why and don't score it. With `closer`,
+            zoom in on the click as well.
+   ============================================================ */
+
+function judgeClick(quiz, item, hit) {
+  switch (quiz.cat.type) {
+    case "point": return judgePlace(quiz, item, hit);
+    case "waterway": return judgeWaterway(item, hit);
+    case "city": return judgeCity(item, hit);
+    case "country": return judgeCountry(quiz, item, hit);
+    case "state": return judgeState(item, hit);
+    case "region": return judgeRegion(item, hit);
+    case "zone": return judgeZone(quiz, item, hit);
+    case "crop": return judgeCrop(quiz, item, hit);
+  }
+}
+
+// Some of the atlas's names end in a period already, such as "N. Mariana Is."
+const sentence = (s) => (s.endsWith(".") ? s : `${s}.`);
+
+// ------------------------------------------------------------
+// Places, chokepoints and cities
+// ------------------------------------------------------------
+function judgePlace({ items }, item, hit) {
+  const covers = (i) => hitsPlace(i, hit.lat, hit.lng, !hit.feature);
+  if (covers(item)) return { ok: true, picked: item };
+  // Near an edge a click can be close enough to two. Name the one it's in.
+  const others = items.filter(covers);
+  const other = others.find((i) => i.outline && isInOutline(hit.lat, hit.lng, i.outline)) || others[0];
+  return { ok: false, picked: other || null };
+}
+
+function judgeWaterway(item, hit) {
+  const covers = (i) => hitsWaterway(i, CHOKEPOINTS, hit.lat, hit.lng, hit.kmPerPx);
+  if (covers(item)) return { ok: true, picked: item };
+  const near = nearestWaterway(CHOKEPOINTS, hit.lat, hit.lng);
+  return { ok: false, picked: covers(near) ? near : null };
+}
+
+// Each dot of a city quiz has its city as `item`.
+function judgeCity(item, { dot }) {
+  if (!dot) return { hint: "Click one of the dots." };
+  return { ok: dot.item === item, picked: dot.item };
+}
+
+// ------------------------------------------------------------
+// Countries and states
+// ------------------------------------------------------------
+
+// What a click on a feature chooses: { name }, or { hint }
+function chosenCountry(feature) {
+  if (!feature) return { hint: "That's open water. Click a country." };
+  const name = countryOf(feature);
+  return name ? { name } : { hint: sentence(`This quiz doesn't include ${feature.properties.name}`) };
+}
+
+function chosenState(feature) {
+  return feature ? { name: feature.properties.name } : { hint: "Click one of the states." };
+}
+
+function judgeCountry({ leftOut }, item, hit) {
+  // A ring stands for its country, even inside another: Vatican City's is
+  // bigger than Rome. So a click on it is right for Italy as well.
+  if (countryOf(hit.feature) === item.name) return { ok: true, picked: item.name };
+  if (hit.crowded) return { hint: "Several countries are close together here. Pick one now.", closer: true };
+  const { name, hint } = chosenCountry(hit.ring || hit.near);
+  if (hint) return { hint };
+  if (leftOut.includes(name)) return { hint: sentence(`This quiz doesn't include ${countryName(name)}`) };
+  return { ok: name === item.name, picked: name };
+}
+
+function judgeState(item, hit) {
+  const { name, hint } = chosenState(hit.near);
+  return hint ? { hint } : { ok: name === item.name, picked: name };
+}
+
+// Asks for any one of `members`. It has no rings, and always has the small countries.
+function judgeRegion(item, hit) {
+  // Most of Oceania is atolls too small to see here, so its waters count too.
+  if (item.name === "Oceania" && !countryOf(hit.feature) &&
+    hit.lat >= -50 && hit.lat <= 25 && (hit.lng >= 110 || hit.lng <= -130)) return { ok: true, picked: null };
+  const { name, hint } = chosenCountry(hit.near);
+  return hint ? { hint } : { ok: item.members.includes(name), picked: name };
+}
+
+// ------------------------------------------------------------
+// Climate and agriculture zones
+// ------------------------------------------------------------
+const zoneGrids = {}; // decoded when first needed
+
+// The zones of a map, "climate" or "agriculture", that a click there counts for,
+// nearest first
+function zonesAt(map, lat, lng) {
+  if (!zoneGrids[map]) zoneGrids[map] = decodeZoneGrid(ZONE_MAPS[map].grid);
+  return zonesNear(zoneGrids[map], lat, lng).map((i) => ZONE_MAPS[map].zones[i]);
+}
+
+function judgeZone({ cat }, item, hit) {
+  const zones = zonesAt(cat.dataKey, hit.lat, hit.lng);
+  if (!zones.length) return { hint: "There's no zone there. Click on land." };
+  const ok = zones.includes(item);
+  return { ok, picked: ok ? item : zones[0] };
+}
+
+// ------------------------------------------------------------
+// US crops: any top state that hasn't been found
+// ------------------------------------------------------------
+
+// The top states already marked for a crop. app.js puts each answer's state on its item.
+const statesFound = (items, crop) => items.filter((i) => i.crop === crop && i.state).map((i) => i.state);
+
+function judgeCrop({ items }, { crop }, hit) {
+  const { name, hint } = chosenState(hit.near), found = statesFound(items, crop);
+  if (hint) return { hint };
+  if (found.includes(name)) return { hint: `${name} is already marked. Find another.` };
+  const ok = name in crop.states;
+  // A miss marks the biggest one left.
+  return { ok, picked: name, state: ok ? name : Object.keys(crop.states).find((s) => !found.includes(s)) };
+}

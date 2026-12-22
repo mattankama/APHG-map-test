@@ -4,8 +4,8 @@
    Four screens (home, menu, quiz, results) around one map. The address
    says which: "" is home, "#climate" a menu, "#megacities" a quiz.
 
-   MODES says how each kind of quiz asks, judges and shows its answers.
-   Everything below it is the same for all of them.
+   MODES says how each kind of quiz asks and shows its answers, and judge.js
+   whether a click is right. Everything below MODES is the same for all of them.
    ============================================================ */
 
 const PAUSE_MS = 900;         // after a right answer
@@ -44,11 +44,10 @@ const CROP_LEVELS = [
 const OTHER_CROP_STATES = 5; // how many states that aren't top ones Name the crop asks about
 
 // ------------------------------------------------------------
-// Wording
+// Wording. sentence() is in judge.js, whose hints need it too.
 // ------------------------------------------------------------
 function lowerFirst(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
 function upperFirst(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-const sentence = (s) => (s.endsWith(".") ? s : `${s}.`);
 const listOf = (names) => [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ");
 
 // "Lagos, Nigeria" is labeled "Lagos", but "Washington, D.C." stays whole.
@@ -171,6 +170,7 @@ const nothing = () => ({ dots: [], lines: [], labels: [], fills: [], zones: [] }
 function newQuiz(cat) {
   return {
     cat, mode: MODES[cat.type], items: [], index: 0, correct: 0, missed: [], options: null,
+    leftOut: asksCountries(cat) && !includeSmall ? SMALL_COUNTRIES : [],
     phase: "asking", startedAt: Date.now(), answeredAt: 0, zoomedAt: 0, timer: null, viewBefore: null,
     shown: { dots: [], lines: [], fills: new Map(), zones: [] },
     now: nothing(),
@@ -246,12 +246,6 @@ function askAbout(features) {
   MapView.show({ view: isSmall ? { look: lookOf(features[0]), zoomLimit: 3.5 } : startView() });
 }
 
-const zoneGrids = {};
-function zoneGrid(key) {
-  if (!zoneGrids[key]) zoneGrids[key] = decodeZoneGrid(ZONE_MAPS[key].grid);
-  return zoneGrids[key];
-}
-
 function showZone(zone, outline) {
   quiz.shown.zones.push({ areas: zone.areas, color: zone.color });
   if (outline) quiz.now.zones.push({ areas: zone.areas, color: zone.color, outline: true });
@@ -272,23 +266,6 @@ function cropOf(state) {
 const cropsOf = (state) => Object.keys(US_CROPS).filter((id) => state in US_CROPS[id].states);
 
 // ------------------------------------------------------------
-// What was clicked: { name }, or { hint } if it can't be an answer
-// ------------------------------------------------------------
-const CLICK_SLOP_PX = 9; // for islands and city-sized countries
-
-function clickedCountry(hit) {
-  const feature = hit.feature || MapView.featureNear(hit.x, hit.y, CLICK_SLOP_PX);
-  if (!feature) return { hint: "That's open water. Click a country." };
-  const name = countryOf(feature);
-  return name ? { name } : { hint: sentence(`This quiz doesn't include ${feature.properties.name}`) };
-}
-
-function clickedState(hit) {
-  const feature = hit.feature || MapView.featureNear(hit.x, hit.y, CLICK_SLOP_PX);
-  return feature ? { name: feature.properties.name } : { hint: "Click one of the states." };
-}
-
-// ------------------------------------------------------------
 // The kinds of quiz
 //
 //   next                what the button after an answer says
@@ -297,11 +274,10 @@ function clickedState(hit) {
 //   prompt(item)
 //   ask(item)           optional: draw the question, move the map
 //
-//   Clicking the map:
-//   judge(item, hit)    { ok, clicked, that }, or { hint } to ignore the click.
-//                       `clicked` is the name of what they chose instead, and
-//                       `that` the same with "the" where it needs it. A hint
-//                       can come with `closer`, to zoom in on the click.
+//   Clicking the map, where judgeClick() in judge.js says what is right:
+//   clicked(picked)     what they chose instead, as in "you clicked X". `picked` is
+//                       what the verdict says it was.
+//   that(picked)        optional: the same as in "That was the X", if that differs
 //   Multiple choice:
 //   choices(item)       [{ value, name }]
 //   answer(item)        the right value
@@ -309,7 +285,8 @@ function clickedState(hit) {
 //                       some and then check, and answer(item) is a list. A choice
 //                       with `alone` can't be selected along with others.
 //
-//   show(item, answer)  draw the answer, and return any of
+//   show(item, answer)  draw the answer, and return any of the below. `answer` is
+//                       the verdict: { ok, picked }, with the click as `hit`.
 //     title, detail     what to say if they were wrong
 //     note              the study guide's note, right or wrong
 //     label             the label to show again on the results map
@@ -325,13 +302,8 @@ const MODES = {
     items: (cat) => shuffle([...POINT_QUIZZES[cat.dataKey]]),
     title: placeName,
     prompt: (item) => `Click ${thePlace(item)}`,
-    judge(item, hit) {
-      const covers = (i) => hitsPlace(i, hit.lat, hit.lng, !hit.feature);
-      // Near an edge a click can be close enough to two. Name the one it's in.
-      const others = quiz.items.filter((i) => i !== item && covers(i));
-      const other = others.find((i) => i.outline && isInOutline(hit.lat, hit.lng, i.outline)) || others[0];
-      return { ok: covers(item), clicked: other && placeName(other), that: other && thePlace(other) };
-    },
+    clicked: placeName,
+    that: thePlace,
     show(item, { ok, hit }) {
       const paths = linesOf(item), kind = isReference(item) ? "reference " : "";
       const mark = { cls: kind + (ok ? "correct" : "missed"), now: ok ? "" : `${kind}target` };
@@ -356,12 +328,8 @@ const MODES = {
     items: () => shuffle([...CHOKEPOINTS]),
     title: (item) => item.name,
     prompt: (item) => `Click the ${item.name}`,
-    judge(item, hit) {
-      const covers = (i) => hitsWaterway(i, CHOKEPOINTS, hit.lat, hit.lng, MapView.kmPerPx(hit.lat, hit.lng));
-      const near = nearestWaterway(CHOKEPOINTS, hit.lat, hit.lng);
-      const other = near !== item && covers(near) ? near.name : null;
-      return { ok: covers(item), clicked: other, that: other && `the ${other}` };
-    },
+    clicked: (picked) => picked.name,
+    that: (picked) => `the ${picked.name}`,
     show(item, { ok, hit }) {
       const path = flip(item.points), mark = { cls: ok ? "correct" : "missed", now: ok ? "" : "target" };
       // The Panama Canal is a speck on the whole map, so the shortest get a dot too.
@@ -386,22 +354,18 @@ const MODES = {
     start() {
       quiz.shown.dots = quiz.items.map((item) => ({ at: [item.lng, item.lat], r: 6, cls: "", item }));
     },
-    judge(item, hit) {
-      const picked = quiz.shown.dots[MapView.dotAt(hit.x, hit.y)];
-      if (!picked) return { hint: "Click one of the dots." };
-      return { ok: picked.item === item, picked, clicked: picked.item.name, that: picked.item.name };
-    },
+    clicked: (picked) => picked.name,
     show(item, { ok, picked }) {
-      const dot = quiz.shown.dots.find((d) => d.item === item);
+      const [dot, wrong] = [item, picked].map((city) => quiz.shown.dots.find((d) => d.item === city));
       dot.cls = ok ? "correct" : "missed";
       const label = addLabel(dot.at, shortName(item.name), { gap: ok ? 12 : 18 });
       if (ok) return { note: item.note };
       dot.now = "target";
-      picked.now = "wrong";
-      addLabel(picked.at, `You clicked ${shortName(picked.item.name)}`, { cls: "", gap: 14 });
+      wrong.now = "wrong";
+      addLabel(wrong.at, `You clicked ${shortName(picked.name)}`, { cls: "", gap: 14 });
       return {
         label, detail: `The gold dot is ${sentence(shortName(item.name))}`, note: item.note,
-        look: { points: [dot.at] }, apart: [dot.at, picked.at],
+        look: { points: [dot.at] }, apart: [dot.at, wrong.at],
       };
     },
   },
@@ -414,21 +378,10 @@ const MODES = {
     start() {
       quiz.shown.dots = ringsFor(asked([...countryFeatures.keys()]));
     },
-    judge(item, hit) {
-      // A ring stands for its country, even inside another: Vatican City's is
-      // bigger than Rome. So a click on it is right for Italy as well.
-      if (countryOf(hit.feature) === item.name) return { ok: true };
-      if (MapView.isCrowded(hit.x, hit.y)) {
-        return { hint: "Several countries are close together here. Pick one now.", closer: true };
-      }
-      const ring = MapView.ringAt(hit.x, hit.y);
-      const { name, hint } = ring ? { name: countryOf(ring.feature) } : clickedCountry(hit);
-      if (name && !asked([name]).length) return { hint: sentence(`This quiz doesn't include ${countryName(name)}`) };
-      return hint ? { hint } : { ok: name === item.name, clicked: countryName(name), that: countryName(name), area: name };
-    },
-    show(item, { ok, hit, area }) {
+    clicked: countryName,
+    show(item, { ok, picked, hit }) {
       const features = countryFeatures.get(item.name);
-      if (!ok) showWrongArea(countryFeatures.get(area), hit);
+      if (!ok) showWrongArea(countryFeatures.get(picked), hit);
       showArea(features, ok);
       const label = labelArea(features[0], countryName(item.name));
       return { label, detail: `${countryName(item.name)} is in gold.`, look: lookOf(features[0]), minSize: 26 };
@@ -440,13 +393,10 @@ const MODES = {
     items: () => shuffle([...stateFeatures.keys()].map((name) => ({ name }))),
     title: (item) => item.name,
     prompt: (item) => `Click ${item.name}`,
-    judge(item, hit) {
-      const { name, hint } = clickedState(hit);
-      return hint ? { hint } : { ok: name === item.name, clicked: name, that: name };
-    },
-    show(item, { ok, hit, clicked }) {
+    clicked: (picked) => picked,
+    show(item, { ok, picked, hit }) {
       const feature = stateFeatures.get(item.name);
-      if (!ok) showWrongArea([stateFeatures.get(clicked)], hit);
+      if (!ok) showWrongArea([stateFeatures.get(picked)], hit);
       showArea([feature], ok);
       const label = labelArea(feature, item.name);
       return { label, detail: `${item.name} is in gold.`, look: { features: [feature] }, minSize: 26 };
@@ -461,17 +411,11 @@ const MODES = {
     title: (item) => item.name,
     prompt: (item) => (item.name === "Kashmir" ? "Click any country that claims Kashmir"
       : `Click any country in ${theRegion(item.name)}`),
-    judge(item, hit) {
-      // Most of Oceania is atolls too small to see here, so its waters count too.
-      if (item.name === "Oceania" && !countryOf(hit.feature) &&
-        hit.lat >= -50 && hit.lat <= 25 && (hit.lng >= 110 || hit.lng <= -130)) return { ok: true };
-      const { name, hint } = clickedCountry(hit);
-      return hint ? { hint } : { ok: item.members.includes(name), clicked: countryName(name), that: countryName(name), area: name };
-    },
-    show(item, { ok, hit, area }) {
+    clicked: countryName,
+    show(item, { ok, picked, hit }) {
       quiz.now.fills.push(...paintCountries(item.members, color(ok ? "map-correct-area" : "map-target")));
-      if (!ok) showWrongArea(countryFeatures.get(area), hit);
-      else if (area) quiz.now.fills.push(...paintCountries([area], color("map-correct")));
+      if (!ok) showWrongArea(countryFeatures.get(picked), hit);
+      else if (picked) quiz.now.fills.push(...paintCountries([picked], color("map-correct")));
       return {
         detail: item.name === "Kashmir" ? "The countries in gold all claim Kashmir."
           : `The countries in gold are in ${theRegion(item.name)}.`,
@@ -506,17 +450,12 @@ const MODES = {
     items: (cat) => shuffle([...ZONE_MAPS[cat.dataKey].zones]),
     title: (item) => item.name,
     prompt: (item) => `Click ${quiz.cat.dataKey === "climate" ? "" : "an area of "}${theZone(item)}`,
-    judge(item, hit) {
-      const near = zonesNear(zoneGrid(quiz.cat.dataKey), hit.lat, hit.lng)
-        .map((i) => ZONE_MAPS[quiz.cat.dataKey].zones[i]);
-      if (!near.length) return { hint: "There's no zone there. Click on land." };
-      const ok = near.includes(item);
-      return ok ? { ok } : { ok, clicked: lowerFirst(near[0].name), that: theZone(near[0]) };
-    },
-    show(item, { ok, hit, clicked }) {
+    clicked: (picked) => lowerFirst(picked.name),
+    that: theZone,
+    show(item, { ok, picked, hit }) {
       showZone(item, !ok);
       if (ok) addLabel([hit.lng, hit.lat], item.name, { centered: true });
-      else markClick(hit, `You clicked ${clicked}`);
+      else markClick(hit, `You clicked ${this.clicked(picked)}`);
       return { detail: `The outlined areas are ${theZone(item)}.`, wide: true };
     },
   },
@@ -553,31 +492,22 @@ const MODES = {
     items: () => shuffle(Object.values(US_CROPS))
       .flatMap((crop) => Object.keys(crop.states).map(() => ({ crop, state: null }))),
     title: (item) => `${item.state} (${item.crop.name})`,
-    found: (crop) => quiz.items.filter((i) => i.crop === crop && i.state).map((i) => i.state),
-    prompt(item) {
-      return `Click a top ${item.crop.name} state (${this.found(item.crop).length + 1} of ${Object.keys(item.crop.states).length})`;
-    },
+    prompt: ({ crop }) =>
+      `Click a top ${crop.name} state (${statesFound(quiz.items, crop).length + 1} of ${Object.keys(crop.states).length})`,
     ask(item) {
       const previous = quiz.items[quiz.index - 1];
       if (previous && previous.crop !== item.crop) quiz.shown.fills.clear();
     },
-    judge(item, hit) {
-      const { name, hint } = clickedState(hit);
-      if (hint) return { hint };
-      if (this.found(item.crop).includes(name)) return { hint: `${name} is already marked. Find another.` };
-      return { ok: name in item.crop.states, clicked: name };
-    },
-    show(item, { ok, hit, clicked }) {
-      const ranking = Object.keys(item.crop.states), found = this.found(item.crop);
-      item.state = ok ? clicked : ranking.find((s) => !found.includes(s));
-      const feature = stateFeatures.get(item.state);
-      if (!ok) showWrongArea([stateFeatures.get(clicked)], hit);
+    clicked: (picked) => picked,
+    show(item, { ok, picked, hit }) {
+      const ranking = Object.keys(item.crop.states), feature = stateFeatures.get(item.state);
+      if (!ok) showWrongArea([stateFeatures.get(picked)], hit);
       showArea([feature], ok);
       const label = labelArea(feature, item.state);
       const rank = `${ORDINALS[ranking.indexOf(item.state)]}, with ${item.crop.states[item.state].toLocaleString("en-US")} million bushels`;
       return {
         label,
-        title: `Not quite. ${clicked} isn't a top ${item.crop.name} state.`,
+        title: `Not quite. ${picked} isn't a top ${item.crop.name} state.`,
         detail: `The biggest one left was ${item.state}: ${rank}.`,
         note: ok ? `${item.state} is ${rank}` : null,
       };
@@ -681,7 +611,7 @@ function onMapClick(hit) {
     next();
   } else if (quiz.phase === "asking" && !quiz.mode.choices &&
     Date.now() - quiz.zoomedAt > ZOOM_MS && !MapView.isComingCloser()) {
-    const verdict = quiz.mode.judge(quiz.items[quiz.index], hit);
+    const verdict = judgeClick(quiz, quiz.items[quiz.index], hit);
     if (!verdict.hint) return answer({ ...verdict, hit });
     hint(verdict.hint);
     if (verdict.closer) {
@@ -743,24 +673,26 @@ function choose(chosen) {
 }
 
 function answer(verdict) {
-  const item = quiz.items[quiz.index], { ok, that, clicked, chose, hit } = verdict;
+  const item = quiz.items[quiz.index], { mode } = quiz, { ok, picked, chose, hit } = verdict;
+  if (verdict.state) item.state = verdict.state; // the crop quiz's items have none until answered
   quiz.phase = "answered";
   quiz.answeredAt = Date.now();
   hint(null);
 
-  const shown = quiz.mode.show(item, verdict);
+  const shown = mode.show(item, verdict);
   if (ok) {
     quiz.correct++;
   } else {
     quiz.missed.push({
-      item, title: quiz.mode.title(item), label: shown.label, look: shown.look,
-      instead: chose ? `you chose ${chose}` : clicked ? `you clicked ${clicked}` : "",
+      item, title: mode.title(item), label: shown.label, look: shown.look,
+      instead: chose ? `you chose ${chose}` : picked ? `you clicked ${mode.clicked(picked)}` : "",
     });
   }
   $("stage").classList.add("answered");
   showProgress(quiz.index + 1);
 
-  const title = ok ? "Correct" : shown.title || (that ? `Not quite. That was ${sentence(that)}` : "Not quite.");
+  const title = ok ? "Correct" : shown.title
+    || (picked ? `Not quite. That was ${sentence((mode.that || mode.clicked)(picked))}` : "Not quite.");
   const note = shown.note ? sentence(shown.note) : "";
   const detail = ok ? note : [shown.detail, note].filter(Boolean).join(" ");
   $("announce").textContent = `${sentence(title)} ${detail}`;
@@ -770,7 +702,7 @@ function answer(verdict) {
     $("feedback-title").textContent = title;
     $("feedback-detail").textContent = detail;
     $("feedback-detail").hidden = !detail;
-    $("next").textContent = quiz.index + 1 < quiz.items.length ? quiz.mode.next : "See results";
+    $("next").textContent = quiz.index + 1 < quiz.items.length ? mode.next : "See results";
     $("feedback").hidden = $("dock").hidden = false;
     MapView.show({ insets: measureDock() });
   }
