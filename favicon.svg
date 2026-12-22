@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56">
+  <title>APHG Map Test</title>
+  <defs>
+    <path id="pin" d="M18.6 28.5A11 11 0 1 1 37.4 28.5L28 44.2Z"/>
+  </defs>
+  <rect width="56" height="56" rx="12.25" fill="#ffffff"/>
+  <!-- Three waterlines, as the map draws them around a coast (see drawSea in map.js):
+       each is a colored stroke with a slightly thinner white one over it -->
+  <g fill="none" stroke-linejoin="round">
+    <use href="#pin" stroke="#a9c6c8" stroke-width="17.1"/>
+    <use href="#pin" stroke="#ffffff" stroke-width="15.6"/>
+    <use href="#pin" stroke="#a9c6c8" stroke-width="11.6"/>
+    <use href="#pin" stroke="#ffffff" stroke-width="10.1"/>
+    <use href="#pin" stroke="#a9c6c8" stroke-width="6.5"/>
+    <use href="#pin" stroke="#ffffff" stroke-width="5"/>
+  </g>
+  <use href="#pin" fill="#5b93cc" stroke="#3f6f9f" stroke-width="0.9" stroke-linejoin="round"/>
+  <circle cx="28" cy="22.8" r="4.1" fill="#ffffff"/>
+</svg>
