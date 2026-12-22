@@ -31,6 +31,7 @@ const MapView = (() => {
   // One number, so that a country is no harder to click once the map is too close
   // for its ring to show.
   const CLICK_REACH = 9;
+  const EDGE_REACH = 10;             // px: how far past the edge of the globe a click may be
   const TINY = 3.5;                  // base units, about 1.2 degrees: gets a ring
   const CLOSE_UP = 22;               // base units, about 8 degrees: comeCloser() shows this much each way
 
@@ -238,7 +239,7 @@ const MapView = (() => {
   }
 
   // A generator, because the world takes a while
-  function* makeBase({ projection, features, land, borders, graticule, whole }) {
+  function* makeBase({ projection, features, land, borders, graticule, whole, ontoGlobe }) {
     projection.precision(0.05);
     const path = d3.geoPath(projection);
     const landRings = [], borderRings = [];
@@ -271,6 +272,7 @@ const MapView = (() => {
       graticule: graticule && toPath2D(ringsOf(path, graticule)),
       whole: whole || boundsOf(landRings),
       extent, // everything that's ever drawn
+      ontoGlobe,
       land: detailed(function* (level) {
         const fill = lineSet(Infinity), edge = lineSet();
         for (const ring of landRings) {
@@ -343,7 +345,23 @@ const MapView = (() => {
         projection, features, land, borders,
         graticule: d3.geoGraticule().step([20, 20])(),
         whole: [0, heightOf(84), BASE_WIDTH, heightOf(-57)],
+        ontoGlobe: globeOf(projection, center),
       });
+    };
+  }
+
+  // The world map is a globe with curved edges, and the sea is painted past them. Out
+  // there the projection doesn't stop but wraps around: the sea left of Alaska would be
+  // Siberia. This returns a function that moves a point in base units to the nearest
+  // one at its height that is on the globe, and leaves one that already is.
+  function globeOf(projection, center) {
+    const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+    const [middle, top] = projection([center, 90]), [, bottom] = projection([center, -90]);
+    return ([x, y]) => {
+      const level = clamp(y, top, bottom), [, lat] = projection.invert([middle, level]);
+      // Just short of 180, which could come out at either edge
+      const half = projection([center + 179.999, lat])[0] - middle;
+      return [clamp(x, middle - half, middle + half), level];
     };
   }
 
@@ -359,6 +377,7 @@ const MapView = (() => {
       features: collection.features,
       land: topojson.merge(topo, all.geometries),
       borders: topojson.mesh(topo, all, (a, b) => a !== b),
+      ontoGlobe: (point) => point, // flat, so it has no edge to be past
     });
   }
 
@@ -1241,7 +1260,9 @@ const MapView = (() => {
 
   // Everything about a click that a quiz might go by, so that judging it needs no map:
   //   x, y      where it was, in px
-  //   lng, lat  the place there
+  //   lng, lat  the place there, or at the edge of the globe if it was past that
+  //   offGlobe  whether it was too far past the edge to mean a place there. The Date
+  //             Line runs along both edges, so a click just past them has to count.
   //   feature   the country or state right under it, or null
   //   near      that, or else the closest one within reach, or null
   //   ring      the tiny country whose ring it means, or null
@@ -1250,11 +1271,12 @@ const MapView = (() => {
   //   kmPerPx   how many km a pixel is there
   function describe(event) {
     const [x, y] = d3.pointer(event, svg.node());
-    const at = base.projection.invert(T.invert([x, y]));
+    const point = T.invert([x, y]), nearest = base.ontoGlobe(point), at = base.projection.invert(nearest);
     if (!at || !isFinite(at[0]) || !isFinite(at[1])) return null;
     const [lng, lat] = at, feature = featureAt(x, y), ring = ringAt(x, y), dot = marked.dots[dotAt(x, y)];
     return {
       x, y, lng, lat, feature,
+      offGlobe: Math.hypot(point[0] - nearest[0], point[1] - nearest[1]) * T.k > EDGE_REACH,
       near: feature || featureNear(x, y, CLICK_REACH),
       ring: ring && ring.feature,
       dot: dot ? dot.given : null,

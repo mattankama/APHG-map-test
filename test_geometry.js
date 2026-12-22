@@ -359,7 +359,7 @@ check('near misses are left out of Name the crop',['Ohio','Oregon'].every(s=>NOT
 
 console.log('\n--- CLICKS, AS EACH KIND OF QUIZ JUDGES THEM ---');
 // A click as MapView.describe() returns it: in open water, unless it says otherwise.
-const click=(o={})=>({x:0,y:0,lng:0,lat:0,feature:null,near:o.feature||null,ring:null,dot:null,crowded:false,kmPerPx:WORLD_PX,...o});
+const click=(o={})=>({x:0,y:0,lng:0,lat:0,feature:null,near:o.feature||null,ring:null,dot:null,crowded:false,offGlobe:false,kmPerPx:WORLD_PX,...o});
 const at=(lat,lng,o)=>click({lat,lng,...o});
 const land=(name,id)=>({id,properties:{name}});
 // What judgeClick() says, in words. Hints aren't scored, so they can't have an `ok`.
@@ -452,6 +452,25 @@ judged('corn, on Nevada',crops(),corn,onState('Nevada'),'wrong, Nevada, marks Io
 judged('corn, on Nevada, two found',crops('Illinois','Iowa'),corn,onState('Nevada'),'wrong, Nevada, marks Nebraska');
 judged('corn, on Iowa, found',crops('Iowa'),corn,onState('Iowa'),'hint: Iowa is already marked. Find another.');
 judged('corn, off the coast',crops(),corn,click(),'hint: Click one of the states.');
+
+// Past the edge of the globe. The place is the nearest one on it, which would often be
+// a right answer.
+const off=(lat,lng,o)=>at(lat,lng,{offGlobe:true,...o}), fiji=land('Fiji','242');
+judged('Date Line, past the edge',lines,find('general','International Date Line'),off(0,-179.999),'ignored');
+judged('Date Line, just past the edge',lines,find('general','International Date Line'),at(0,-179.999),'right, International Date Line');
+judged("Bering Sea, past the edge by another answer's dot",waters,water('Bering Sea'),off(58,-179.999,{dot:{at:[-178,58]}}),'ignored');
+judged('Bering Strait, past the edge',straits,cp('Bering Strait'),off(65.8,-179.999,{kmPerPx:1000}),'ignored');
+judged('a city, past the edge',cities,here,off(here.lat,here.lng),'ignored');
+judged('a city, past the edge by its dot',cities,here,off(0,179.999,{dot:{item:here}}),`right, ${here.name}`);
+judged('Fiji, past the edge',world,country('Fiji'),off(-17,179.999,{near:fiji,dot:{feature:fiji}}),'ignored');
+judged('Fiji, past the edge, on its ring',world,country('Fiji'),off(-17,179.999,{ring:fiji}),'right, Fiji');
+judged('Tonga, past the edge, on the ring of Fiji',world,country('Tonga'),off(-17,179.999,{ring:fiji}),'wrong, Fiji');
+judged('Fiji, past the edge where it is crowded',world,country('Fiji'),off(-17,179.999,{crowded:true}),'ignored');
+judged('Utah, past the edge',states,country('Utah'),off(39,-111,{near:land('Utah')}),'ignored');
+judged('Oceania, past the edge',regions,region('Oceania'),off(-10,179.999),'ignored');
+judged('South Asia, past the edge',regions,region('South Asia'),off(5,179.999),'ignored');
+judged('Subarctic, past the edge',climate,climates('subarctic'),off(66,179.999),'ignored');
+judged('corn, past the edge',crops(),corn,off(42,-93,{near:land('Iowa')}),'ignored');
 
 console.log('\n--- HOME SCREEN MAPS ---');
 // What the home map highlights has to be a right answer: every 10th of the way

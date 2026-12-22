@@ -18,9 +18,15 @@
      { hint, closer }
             This can't be an answer, so say why and don't score it. With `closer`,
             zoom in on the click as well.
+     null   The click was past the edge of the globe. Ignore it.
    ============================================================ */
 
 function judgeClick(quiz, item, hit) {
+  // Rings and dots near the edge can be clicked from outside it. Only the city quiz is
+  // about its dots: in others they mark earlier answers, or are rings too far away.
+  const target = quiz.cat.type === "city" ? hit.dot : hit.ring;
+  if (hit.offGlobe && !target) return null;
+
   switch (quiz.cat.type) {
     case "point": return judgePlace(quiz, item, hit);
     case "waterway": return judgeWaterway(item, hit);

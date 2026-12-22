@@ -54,8 +54,8 @@ order by `index.html`:
   "Zone maps" below.
 - `geometry.js`: distances to places and their outlines, as pure functions. No DOM.
 - `judge.js`: "is this click right?" for every kind of quiz. `judgeClick()` takes the
-  quiz, the question and what the map says was clicked, and returns a verdict or a
-  hint. The comment at the top lists them. No DOM and no map, so `test_geometry.js`
+  quiz, the question and what the map says was clicked, and returns a verdict, a hint
+  or nothing. The comment at the top explains them. No DOM and no map, so `test_geometry.js`
   can run it. The only file besides `map.js` that uses `geometry.js`.
 - `map.js`: `MapView`, the one map that all four screens share. A canvas for
   land and color, an SVG on top for dots, lines and labels. Knows nothing
@@ -175,6 +175,12 @@ from script (another process does it later); late frames are the only sign.
 The rules for clicks are in `judge.js`, one function for each type. A click that
 can't be an answer (open ocean in a country quiz, far from every dot in a city quiz)
 returns a `hint` and is not scored.
+
+The sea is painted past the curved edges of the globe. A click out there is ignored,
+except within 10 px of the edge, where it counts as the nearest place on it: the Date
+Line runs along both edges. A ring or a city's dot that reaches out there can still be
+clicked. `describe()` in `map.js` works this out as `offGlobe`, and `judgeClick()`
+ignores the click.
 
 ### Countries too small to see
 

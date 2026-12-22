@@ -612,6 +612,7 @@ function onMapClick(hit) {
   } else if (quiz.phase === "asking" && !quiz.mode.choices &&
     Date.now() - quiz.zoomedAt > ZOOM_MS && !MapView.isComingCloser()) {
     const verdict = judgeClick(quiz, quiz.items[quiz.index], hit);
+    if (!verdict) return; // past the edge of the globe
     if (!verdict.hint) return answer({ ...verdict, hit });
     hint(verdict.hint);
     if (verdict.closer) {
