@@ -20,6 +20,15 @@ Sources:
       Natural Earth's does, near 10 N. Its last stretch, from the Blue Nile to the
       Red Sea, was drawn by eye. See sahara_and_sahel().
     - Its Kalahari has an arm through Etosha into Angola, which is cut off.
+  The International Hydrographic Organization's Limits of Oceans and Seas (S-23, 1953),
+  for the oceans south of 60.5 S, where Natural Earth has a Southern Ocean. The quiz
+  has four oceans, so the other three go on to the pole. See FAR_SOUTH.
+
+The Amazon starts at the head of the Apurímac, the source farthest from the sea, and
+goes down the Ene, the Tambo and the Ucayali, all of which Natural Earth calls Ucayali.
+The Marañón is the other headwater. It has a course of its own, which ends on the
+Amazon's. Natural Earth leaves out the top of both: the last 20 km up to Nevado Mismi,
+and the last 45 km up to Lake Lauricocha. Nothing was added for those.
 
 Siberia is not here. Its outline is in data.js, and follows Russia's border.
 
@@ -93,11 +102,25 @@ OCEANS = {
         ("Norwegian Sea", 0, -1, -65)],
 }
 
+# What the three oceans get south of 60.5 S, where Natural Earth's end: everything down
+# to the pole between these longitudes. Antarctica isn't on the map, so it needn't be cut
+# out. The limits are the meridians of Cape Horn (67 16 W), Cape Agulhas (20 E) and South
+# East Cape, Tasmania (146 55 E). The Pacific is in two parts because it crosses 180.
+# North of 60.5 S nothing was changed, and there Natural Earth's Indian Ocean goes on past
+# Tasmania, to 166 E.
+FAR_SOUTH = {
+    "Pacific Ocean": [(146.92, 180), (-180, -67.27)],
+    "Atlantic Ocean": [(-67.27, 20)],
+    "Indian Ocean": [(20, 146.92)],
+}
+
 # Source and mouth of each river, (lat, lng), with a place on the way for the one
-# that would otherwise take a shortcut, over to the Tigris
+# that would otherwise take a shortcut, over to the Tigris. The Marañón's mouth is
+# where it meets the Ucayali.
 RIVERS = {
     "Rhine": ((46.7, 8.7), (51.9, 4.1)),
-    "Amazon": ((-4.5, -73.6), (0.2, -50.3)),
+    "Amazon": ((-15.34, -71.67), (0.2, -50.3)),
+    "Marañón": ((-9.91, -76.62), (-4.445, -73.489)),
     "Yangtze": ((34.1, 93.0), (31.4, 121.6)),
     "Mississippi": ((47.24, -95.2), (29.15, -89.25)),
     "Ganges": ((30.9, 79.1), (22.5, 90.5)),
@@ -211,6 +234,13 @@ def course(lines, source, mouth):
     while path[-1] != first:
         path.append(came[path[-1]])
     return path[::-1]
+
+
+def strip(west, east):
+    """A ring from 60.5 S to the pole. It has corners on the way down because distances
+    to a side are measured with the longitudes scaled for its middle."""
+    lats = [-60.5, -65, -70, -75, -80, -85, -90]
+    return [(west, y) for y in lats] + [(east, y) for y in lats[::-1]]
 
 
 def read_lines(path):
@@ -368,13 +398,13 @@ def main(folder, zones_path, out_path):
                     ring = keep_side(ring, *side) if side else ring
                     if area(ring) >= smallest:
                         rings.append(simplify_ring(ring, tolerance))
-            outlines[name] = rings
+            outlines[name] = rings + [strip(*sides) for sides in FAR_SOUTH.get(name, [])]
     # The other ranges are narrow enough for the line in data.js and its tolerance
     outlines["Andes"] = [simplify_ring(ring, 0.15) for ring in regions["ANDES"]]
     outlines["Atlas"] = [simplify_ring(ring, 0.15) for ring in regions["ATLAS MOUNTAINS"]]
 
     lines_of_rivers = read_lines(f"{folder}/ne_10m_rivers_lake_centerlines.geojson")
-    courses = {}
+    whole, courses = {}, {}
     for name, stops in RIVERS.items():
         full = []
         for a, b in zip(stops, stops[1:]):
@@ -382,7 +412,14 @@ def main(folder, zones_path, out_path):
         # Natural Earth ends some rivers where they widen into an estuary
         if km(full[-1], stops[-1][::-1]) > 25:
             full.append(stops[-1][::-1])
-        courses[name] = simplify(full, 0.05)
+        whole[name] = full
+    mouths = {full[-1] for full in whole.values()}
+    for name, full in whole.items():
+        # Where another river ends on this one, the point has to stay, so that they touch
+        cuts = [0] + [i for i, p in enumerate(full[1:-1], 1) if p in mouths] + [len(full) - 1]
+        courses[name] = [full[0]]
+        for a, b in zip(cuts, cuts[1:]):
+            courses[name] += simplify(full[a:b + 1], 0.05)[1:]
         print(f"{name:30s} {sum(map(km, full, full[1:])):5.0f} km {len(courses[name]):5d} points")
 
     drawn = {"Sahara", "Great Sandy Desert Australia", "Gobi", "Kalahari", "Sahel"}
