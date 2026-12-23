@@ -23,8 +23,11 @@
   --map-target: var(--accent-gold);
   --map-correct: var(--band-forest);
   --map-wrong: var(--error);
-  --map-correct-area: #aac0ae;
-  --map-wrong-area: #eab3a8;
+  /* One pale and one strong, so that color-blind students can tell them apart by
+     lightness: 25 and 27 (CIE76) with protanopia and deuteranopia. Below 10 they look
+     alike. Paler than this, the green is too close to white land. */
+  --map-correct-area: #bcd0c1;
+  --map-wrong-area: #d98272;
 
   /* Development levels, highest first */
   --hdi-1: #33553c;
@@ -44,7 +47,6 @@
   --region-rose: #e6bfb1;
   --region-rose-dark: #cc9180;
   --region-brown: #dcc09a;
-  --region-brown-dark: #bd955c;
   --region-sage: #aac0ae;
   --region-violet: #c0b8d3;
 
@@ -54,6 +56,7 @@
   /* Roles the system has no token for */
   --type-prompt: 400 28px/34px var(--font-serif);
   --type-prompt-phone: 400 26px/32px var(--font-serif);
+  --type-prompt-short: 400 18px/20px var(--font-serif); /* two lines are a bit shorter than the Quit button */
   --type-meta: 400 14px/18px var(--font-sans);
   --type-map-label: 400 15px/18px var(--font-sans);
   --type-map-label-strong: 700 18px/22px var(--font-sans);
@@ -238,6 +241,7 @@ h1:focus { outline: none; } /* focused by script when the screen changes */
 .wrong #feedback-icon .no { display: inline; }
 #feedback-text { flex: 1; min-width: 0; }
 #feedback-detail { margin-top: 4px; }
+#feedback-chose { display: none; } /* the choices show it, if there's room for them */
 #feedback-key { font: var(--type-meta); color: var(--ink-muted); }
 
 #choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 18px 24px; }
@@ -259,10 +263,10 @@ h1:focus { outline: none; } /* focused by script when the screen changes */
 #results dl { border-bottom: 1px solid var(--border-hairline); }
 #results dl div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border-hairline); }
 #results dd { font: var(--type-body-strong); font-variant-numeric: tabular-nums; }
-#missed { margin-top: 24px; }
+#missed { margin-top: 32px; }
 #missed li { display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px; margin-top: 8px; }
 #missed span { color: var(--ink-muted); }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
 
 #legend {
   position: absolute; left: 24px; bottom: 24px; display: flex; flex-wrap: wrap; gap: 8px 20px; max-width: calc(100% - 120px);
@@ -393,9 +397,30 @@ h1:focus { outline: none; } /* focused by script when the screen changes */
   #feedback-icon { width: 24px; height: 24px; }
   #next { flex-basis: 100%; }
   #choices { gap: 8px; padding: 16px; }
-  .actions .button { flex: 1 1 100%; }
+  .actions .button { flex: 1 1 auto; }
 }
 
 @media (hover: none) {
   #feedback-key { display: none; }
+}
+
+/* A phone held sideways, or a laptop zoomed in a lot: next to nothing around the map.
+   The choices are in one row, and the feedback takes their place. Last, because it goes
+   for every width. */
+@media (orientation: landscape) and (max-height: 480px) {
+  #bar { grid-template: "quit prompt tally" / auto 1fr auto; gap: 16px; min-height: 0; padding: 0 16px 5px; }
+  #prompt { font: var(--type-prompt-short); text-align: center; text-wrap: balance; }
+
+  #zoom { right: 16px; bottom: calc(var(--dock-height, 0px) + 8px); }
+  #feedback { flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 0; padding: 8px 16px; }
+  #feedback-icon { width: 24px; height: 24px; }
+  #feedback-title { font: var(--type-body-strong); }
+  #feedback-detail, #feedback-chose { display: inline; }
+  #next { flex: none; }
+
+  #feedback:not([hidden]) + #choices { display: none; }
+  #choices { grid-template-columns: repeat(4, auto); gap: 8px; padding: 8px 16px; }
+  #choices:has(#check) { grid-template-columns: repeat(5, auto); }
+  #check { grid-column: auto; }
+  .button.choice { padding-left: 8px; padding-right: 8px; }
 }

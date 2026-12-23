@@ -4,8 +4,9 @@
    No DOM and no map. test_geometry.js runs every kind of quiz.
 
    judgeClick(quiz, item, hit)
-     quiz   { cat, items, leftOut }: its category, all of its questions, and the
-            names of the countries it leaves out, often none
+     quiz   { cat, items, leftOut }: its category, all of its questions, even those
+            that aren't asked in practice, and the names of the countries it leaves
+            out, often none
      item   the question
      hit    what was clicked, as MapView.describe() returns it
 
@@ -28,8 +29,8 @@ function judgeClick(quiz, item, hit) {
   if (hit.offGlobe && !target) return null;
 
   switch (quiz.cat.type) {
-    case "point": return judgePlace(quiz, item, hit);
-    case "waterway": return judgeWaterway(item, hit);
+    case "point":
+    case "waterway": return judgePlace(quiz, item, hit);
     case "city": return judgeCity(item, hit);
     case "country": return judgeCountry(quiz, item, hit);
     case "state": return judgeState(item, hit);
@@ -39,6 +40,8 @@ function judgeClick(quiz, item, hit) {
   }
 }
 
+const tooClose = (things) => ({ hint: `Several ${things} are close together here. Pick one now.`, closer: true });
+
 // Some of the atlas's names end in a period already, such as "N. Mariana Is."
 const sentence = (s) => (s.endsWith(".") ? s : `${s}.`);
 
@@ -46,24 +49,22 @@ const sentence = (s) => (s.endsWith(".") ? s : `${s}.`);
 // Places, chokepoints and cities
 // ------------------------------------------------------------
 function judgePlace({ items }, item, hit) {
-  const covers = (i) => hitsPlace(i, hit.lat, hit.lng, !hit.feature);
+  const { lat, lng, kmPerPx } = hit;
+  // Oceans and lines are easy enough to hit without the extra room on the screen.
+  const covers = (i) => hitsPlace(i, lat, lng, !hit.feature) ||
+    (i.type !== "ocean" && !isReference(i) && hitsOnScreen(i, items, lat, lng, kmPerPx));
   if (covers(item)) return { ok: true, picked: item };
-  // Near an edge a click can be close enough to two. Name the one it's in.
-  const others = items.filter(covers);
-  const other = others.find((i) => i.outline && isInOutline(hit.lat, hit.lng, i.outline)) || others[0];
-  return { ok: false, picked: other || null };
-}
-
-function judgeWaterway(item, hit) {
-  const covers = (i) => hitsWaterway(i, CHOKEPOINTS, hit.lat, hit.lng, hit.kmPerPx);
-  if (covers(item)) return { ok: true, picked: item };
-  const near = nearestWaterway(CHOKEPOINTS, hit.lat, hit.lng);
-  return { ok: false, picked: covers(near) ? near : null };
+  // A click can be close enough to several others. Name the closest, but not an ocean if
+  // they mixed up two lines that cross it, and not a line if they mixed up two oceans.
+  const others = items.filter(covers), alike = others.filter((i) => isReference(i) === isReference(item));
+  const pool = alike.length || !isReference(item) ? alike : others;
+  return { ok: false, picked: pool.length ? nearestPlace(pool, lat, lng) : null };
 }
 
 // Each dot of a city quiz has its city as `item`.
-function judgeCity(item, { dot }) {
+function judgeCity(item, { dot, dotsCrowded }) {
   if (!dot) return { hint: "Click one of the dots." };
+  if (dot.item !== item && dotsCrowded) return tooClose("cities");
   return { ok: dot.item === item, picked: dot.item };
 }
 
@@ -86,24 +87,32 @@ function judgeCountry({ leftOut }, item, hit) {
   // A ring stands for its country, even inside another: Vatican City's is
   // bigger than Rome. So a click on it is right for Italy as well.
   if (countryOf(hit.feature) === item.name) return { ok: true, picked: item.name };
-  if (hit.crowded) return { hint: "Several countries are close together here. Pick one now.", closer: true };
+  if (hit.crowded) return tooClose("countries");
   const { name, hint } = chosenCountry(hit.ring || hit.near);
   if (hint) return { hint };
   if (leftOut.includes(name)) return { hint: sentence(`This quiz doesn't include ${countryName(name)}`) };
   return { ok: name === item.name, picked: name };
 }
 
+// D.C. has a ring, which is bigger than it is. So a click on the ring is right for the
+// state under it as well.
 function judgeState(item, hit) {
-  const { name, hint } = chosenState(hit.near);
+  if ([hit.feature, hit.ring].some((f) => f && f.properties.name === item.name)) return { ok: true, picked: item.name };
+  if (hit.crowded) return tooClose("states");
+  const { name, hint } = chosenState(hit.ring || hit.near);
   return hint ? { hint } : { ok: name === item.name, picked: name };
 }
 
+// Most of Oceania is atolls too small to see on the whole map, so its waters count too:
+// the Pacific from Palau to Pitcairn, and all around Australia.
+// Not the seas between the islands of Southeast Asia.
+const isInOceaniasWaters = ({ lat, lng }) => lat >= -50 &&
+  ((lng >= 130 && lat <= 21) || (lng >= 110 && lat <= -11) || (lng <= -130 && lat <= 15));
+
 // Asks for any one of `members`. It has no rings, and always has the small countries.
 function judgeRegion(item, hit) {
-  // Most of Oceania is atolls too small to see here, so its waters count too.
-  if (item.name === "Oceania" && !countryOf(hit.feature) &&
-    hit.lat >= -50 && hit.lat <= 25 && (hit.lng >= 110 || hit.lng <= -130)) return { ok: true, picked: null };
   const { name, hint } = chosenCountry(hit.near);
+  if (!name && item.name === "Oceania" && isInOceaniasWaters(hit)) return { ok: true, picked: null };
   return hint ? { hint } : { ok: item.members.includes(name), picked: name };
 }
 

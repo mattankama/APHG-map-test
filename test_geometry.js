@@ -26,6 +26,11 @@ chk('rivers','Mississippi','St. Louis',38.63,-90.2,true);
 chk('rivers','Mississippi','Denver (not the Miss.)',39.7,-105.0,false);
 chk('rivers','Amazon','Manaus',-3.13,-60.02,true);
 chk('rivers','Amazon','Iquitos',-3.75,-73.25,true);
+chk('rivers','Amazon','Pucallpa, on the Ucayali',-8.38,-74.55,true);
+chk('rivers','Amazon','Nevado Mismi, the source',-15.52,-71.69,true);
+chk('rivers','Amazon','Bagua, on the Maranon',-5.64,-78.53,true);
+chk('rivers','Amazon','Maranon headwaters',-10.1,-76.7,true);
+chk('rivers','Amazon','Lima (not the Amazon)',-12.05,-78.5,false);
 chk('rivers','Amazon','mouth at Marajo',-0.5,-50.0,true);
 chk('rivers','Danube','Vienna',48.21,16.37,true);
 chk('rivers','Danube','Budapest',47.5,19.04,true);
@@ -268,10 +273,11 @@ eq('a click far from every dot picks nothing',nearestDot([[0,0],[100,0]],50,400,
 
 console.log('\n--- CHOKEPOINTS ---');
 const cp=(n)=>CHOKEPOINTS.find(c=>c.name===n);
-const WORLD_PX=28, ZOOMED_PX=3; // km per screen pixel: whole world, and zoomed in
+const straits={cat:{type:'waterway'},items:CHOKEPOINTS};
+const WORLD_PX=28, ZOOMED_PX=3, PHONE_PX=90; // km per screen pixel: whole world, zoomed in, and whole world on a phone
 function strait(name,label,lat,lng,px,want){
   if(!cp(name)) return check(`${name} exists`,false);
-  const got=hitsWaterway(cp(name),CHOKEPOINTS,lat,lng,px);
+  const got=judgeClick(straits,cp(name),{lat,lng,feature:null,kmPerPx:px}).ok;
   check(`${name.padEnd(26)} ${label.padEnd(34)} want=${want?'IN ':'OUT'}`,got===want);
 }
 strait('Dover Strait','Dover, whole world',51.0,1.45,WORLD_PX,true);
@@ -294,6 +300,29 @@ strait('Taiwan Strait','Strait of Malacca',2.9,101.0,WORLD_PX,false);
 strait('Panama Canal','Gatun Lake',9.2,-79.9,ZOOMED_PX,true);
 strait('Bering Strait','Diomede Islands',65.77,-169.0,ZOOMED_PX,true);
 strait('Northwest Passage','Lancaster Sound',74.2,-84.0,ZOOMED_PX,true);
+strait('Northwest Passage','Viscount Melville Sound',74.2,-108,ZOOMED_PX,true);
+strait('Northwest Passage',"M'Clure Strait",74.7,-119,ZOOMED_PX,true);
+strait('Northwest Passage','Queen Maud Gulf',68.4,-102,ZOOMED_PX,true);
+strait('Northwest Passage','Baffin Bay',72,-66,ZOOMED_PX,true);
+strait('Northwest Passage','off Alaska',71.4,-150,ZOOMED_PX,true);
+strait('Northwest Passage','Hudson Bay',60,-85,WORLD_PX,false);
+strait('Northwest Passage','Bering Strait',65.77,-169.0,WORLD_PX,false);
+strait('Bering Strait','off Point Barrow',71.6,-156.5,WORLD_PX,false);
+// Its tolerance is wide, so check the line itself: down the middle of the real straits,
+// and not over Prince of Wales Island, whose southern tip it once crossed.
+const passage=(lat,lng)=>distanceToLines(cp('Northwest Passage'),lat,lng);
+for (const [where,lat,lng] of [['Peel Sound',73.1,-96.3],['Franklin Strait',71.6,-96.7],['Victoria Strait',69.5,-100.1],
+  ['Dease Strait',68.85,-107.5],['Coronation Gulf',68.1,-111.5],['Dolphin and Union Strait',69.05,-115],["M'Clure Strait",74.7,-119]])
+  check(`Northwest Passage runs through ${where}`,passage(lat,lng)<25,`${Math.round(passage(lat,lng))} km away`);
+for (const [where,lat,lng] of [['Prince of Wales Island, its southern tip',71.4,-98.3],['Somerset Island',73,-94],['Cape Bathurst',70.6,-128]])
+  check(`Northwest Passage stays clear of ${where}`,passage(lat,lng)>15,`${Math.round(passage(lat,lng))} km away`);
+// Drawn as one shape, so no branch may hang loose. A river's starts at a source of its own
+// and ends on the main line. A strait's is another way through, so it's on it at both ends.
+for (const item of [...Object.values(POINT_QUIZZES).flat(),...CHOKEPOINTS].filter(i=>i.branches)) {
+  const isStrait=CHOKEPOINTS.includes(item), touches=(end)=>item.points.some(p=>String(p)===String(end));
+  check(`${item.name}: its branches touch the main line${isStrait?' at both ends':' where they join it'}`,
+    item.branches.every(b=>touches(b.at(-1))&&(!isStrait||touches(b[0]))));
+}
 strait('Danish Straits','Oresund, Copenhagen',55.7,12.7,ZOOMED_PX,true);
 strait('Strait of Gibraltar','Tarifa',36.0,-5.6,ZOOMED_PX,true);
 
@@ -355,7 +384,7 @@ check('near misses are left out of Name the crop',['Ohio','Oregon'].every(s=>NOT
 
 console.log('\n--- CLICKS, AS EACH KIND OF QUIZ JUDGES THEM ---');
 // A click as MapView.describe() returns it: in open water, unless it says otherwise.
-const click=(o={})=>({x:0,y:0,lng:0,lat:0,feature:null,near:o.feature||null,ring:null,dot:null,crowded:false,offGlobe:false,kmPerPx:WORLD_PX,...o});
+const click=(o={})=>({x:0,y:0,lng:0,lat:0,feature:null,near:o.feature||null,ring:null,dot:null,crowded:false,dotsCrowded:false,offGlobe:false,kmPerPx:WORLD_PX,...o});
 const at=(lat,lng,o)=>click({lat,lng,...o});
 const land=(name,id)=>({id,properties:{name}});
 // What judgeClick() says, in words. Hints aren't scored, so they can't have an `ok`.
@@ -375,19 +404,49 @@ judged('Euphrates, in the Pacific',waters,water('Euphrates River'),at(-30,-130),
 // Off Muscat, in the Arabian Sea and close enough to the Persian Gulf
 for (const items of [['Persian Gulf','Arabian Sea'],['Arabian Sea','Persian Gulf']].map(l=>l.map(water)))
   judged(`Red Sea, off Muscat, ${items[0].name} first`,{...waters,items},water('Red Sea'),at(25,57.5),'wrong, Arabian Sea');
+judged('Equator, on the Tropic of Cancer at sea',lines,find('general','Equator'),at(23.44,-45),'wrong, Tropic of Cancer');
+judged('Equator, far from every line',lines,find('general','Equator'),at(45,-40),'wrong, Atlantic Ocean');
+judged('Indian Ocean, on the Tropic of Cancer in the Red Sea',lines,find('general','Indian Ocean'),at(22,38),'wrong, nothing');
+judged('Indian Ocean, in the Atlantic',lines,find('general','Indian Ocean'),at(35,-40),'wrong, Atlantic Ocean');
+// The quiz has four oceans, so these three go on to Antarctica.
+for (const [name,lat,lng] of [['Pacific Ocean',-64,-140],['Pacific Ocean',-64,170],['Atlantic Ocean',-63,-20],['Indian Ocean',-64,80]])
+  for (const ocean of ['Pacific Ocean','Atlantic Ocean','Indian Ocean'])
+    judged(`${ocean}, at ${-lat} S ${lng}`,lines,find('general',ocean),at(lat,lng),ocean===name?`right, ${name}`:`wrong, ${name}`);
 judged('Atlantic, off the Azores',lines,find('general','Atlantic Ocean'),at(38.5,-28),'right, Atlantic Ocean');
 judged('Atlantic, on the Azores',lines,find('general','Atlantic Ocean'),at(38.5,-28,{feature:land('Portugal','620')}),'wrong, nothing');
 
-const straits={cat:{type:'waterway'},items:CHOKEPOINTS};
+// Up to 10 px beside a place is right as well, unless another one is closer
+const rivers={cat:{type:'point'},items:POINT_QUIZZES.rivers}, onPhone={kmPerPx:PHONE_PX};
+judged('Nile, 5 px beside it on a phone',rivers,find('rivers','Nile'),at(25,28.5,onPhone),'right, Nile');
+judged('Nile, as far from it in km on a laptop',rivers,find('rivers','Nile'),at(25,28.5),'wrong, nothing');
+judged('Nile, 15 px beside it on a phone',rivers,find('rivers','Nile'),at(25,19,onPhone),'wrong, nothing');
+judged('Lake Victoria, 5 px beside it on a phone',waters,water('Lake Victoria'),at(-1,37.5,onPhone),'right, Lake Victoria');
+judged('Euphrates, at Mosul on a phone',waters,water('Euphrates River'),at(36.34,43.13,onPhone),'wrong, Tigris River');
+judged('Mediterranean, at Ankara on a phone',waters,water('Mediterranean Sea'),at(39.93,32.86,onPhone),'wrong, Black Sea');
+judged('Atlantic, on Brazil on a phone',lines,find('general','Atlantic Ocean'),at(-12,-45,{...onPhone,feature:land('Brazil','076')}),'wrong, nothing');
+
+// The nearest wrong place is named, whatever order the questions come in
+for (const [quiz,name,where,lat,lng,want] of [
+  [rivers,'Seine','at Strasbourg',48.58,7.75,'wrong, Rhine'],[rivers,'Seine','at Ulm',48.4,9.99,'wrong, Danube'],
+  [waters,'Red Sea','at Baghdad',33.31,44.36,'wrong, Tigris River']])
+  for (const items of [quiz.items,[...quiz.items].reverse()])
+    judged(`${name}, ${where}${items===quiz.items?'':', in reverse'}`,{...quiz,items},items.find(i=>i.name===name),at(lat,lng),want);
+
 judged('Suez Canal, at Ismailia',straits,cp('Suez Canal'),at(30.6,32.27),'right, Suez Canal');
 judged('Suez Canal, at Cairo, whole world',straits,cp('Suez Canal'),at(30.05,31.23),'right, Suez Canal');
 judged('Suez Canal, at Cairo, zoomed in',straits,cp('Suez Canal'),at(30.05,31.23,{kmPerPx:ZOOMED_PX}),'wrong, nothing');
 judged('Suez Canal, at Bab el-Mandeb',straits,cp('Suez Canal'),at(12.6,43.3),'wrong, Bab el-Mandeb Strait');
+// Abbeville is a little nearer to the Dover Strait, but only the Channel reaches that far.
+judged('Suez Canal, at Abbeville, zoomed in',straits,cp('Suez Canal'),at(50.1,1.83,{kmPerPx:ZOOMED_PX}),'wrong, English Channel');
+judged('Suez Canal, at Abbeville, whole world',straits,cp('Suez Canal'),at(50.1,1.83),'wrong, Dover Strait');
 
 const cities={cat:{type:'city'},items:CITY_QUIZZES.megacities}, [here,elsewhere]=cities.items;
 judged('a city, on its dot',cities,here,click({dot:{item:here}}),`right, ${here.name}`);
 judged('a city, on another dot',cities,here,click({dot:{item:elsewhere}}),`wrong, ${elsewhere.name}`);
 judged('a city, far from every dot',cities,here,click(),'hint: Click one of the dots.');
+judged('a city, on its dot under another',cities,here,click({dot:{item:here},dotsCrowded:true}),`right, ${here.name}`);
+judged('a city, on another dot over its own',cities,here,click({dot:{item:elsewhere},dotsCrowded:true}),
+  'hint: Several cities are close together here. Pick one now. (closer)');
 
 const world={cat:{type:'country'}}, noSmall={...world,leftOut:SMALL_COUNTRIES}, country=(name)=>({name});
 const italy=land('Italy','380'), vatican=land('Vatican','336'), malta=land('Malta','470'), guam=land('Guam','316');
@@ -415,17 +474,38 @@ judged('Utah, on Utah',states,country('Utah'),click({feature:land('Utah')}),'rig
 judged('Utah, on Nevada',states,country('Utah'),click({feature:land('Nevada')}),'wrong, Nevada');
 judged('Rhode Island, just beside it',states,country('Rhode Island'),click({near:land('Rhode Island')}),'right, Rhode Island');
 judged('Utah, off the coast',states,country('Utah'),click(),'hint: Click one of the states.');
+const dc=land('District of Columbia'), maryland=land('Maryland');
+judged('D.C., on its ring in Maryland',states,country('District of Columbia'),click({feature:maryland,ring:dc,crowded:true}),'right, District of Columbia');
+judged("Maryland, on D.C.'s ring in Maryland",states,country('Maryland'),click({feature:maryland,ring:dc,crowded:true}),'right, Maryland');
+judged("Virginia, on D.C.'s ring in Maryland",states,country('Virginia'),click({feature:maryland,ring:dc}),'wrong, District of Columbia');
+judged('D.C., on Maryland where it is crowded',states,country('District of Columbia'),click({feature:maryland,crowded:true}),
+  'hint: Several states are close together here. Pick one now. (closer)');
 
 const regions={cat:{type:'region'}}, region=(name)=>({name,members:WORLD_REGIONS[name]}), usa=land('United States of America','840');
 judged('South Asia, on India',regions,region('South Asia'),click({feature:land('India','356')}),'right, India');
 judged('South Asia, on China',regions,region('South Asia'),click({feature:land('China','156')}),'wrong, China');
 judged('South Asia, in open water',regions,region('South Asia'),at(5,80),"hint: That's open water. Click a country.");
 judged('South Asia, on Guam',regions,region('South Asia'),click({feature:guam}),"hint: This quiz doesn't include Guam.");
+judged('Sahel Africa, on Sudan',regions,region('Sahel Africa'),click({feature:land('Sudan','729')}),'right, Sudan');
+judged('Sahel Africa, on Eritrea',regions,region('Sahel Africa'),click({feature:land('Eritrea','232')}),'right, Eritrea');
+judged('Sahel Africa, on Ethiopia',regions,region('Sahel Africa'),click({feature:land('Ethiopia','231')}),'wrong, Ethiopia');
+judged('Sub-Saharan Africa, on Sudan',regions,region('Sub-Saharan Africa'),click({feature:land('Sudan','729')}),'wrong, Sudan');
+for (const r of ['Eastern Europe','Former USSR'])
+  judged(`${r}, on Russia`,regions,region(r),click({feature:land('Russia','643')}),'right, Russia');
 judged('Oceania, on Fiji',regions,region('Oceania'),at(-18,178,{feature:land('Fiji','242')}),'right, Fiji');
 judged('Oceania, in its waters',regions,region('Oceania'),at(-10,170),'right, nothing');
 judged('Oceania, in its waters past the Date Line',regions,region('Oceania'),at(-10,-150),'right, nothing');
 judged('Oceania, on Guam',regions,region('Oceania'),at(13.4,144.8,{feature:guam}),'right, nothing');
 judged('Oceania, on Hawaii',regions,region('Oceania'),at(20,-156,{feature:usa}),'wrong, United States');
+const inWater="hint: That's open water. Click a country.", near=(name,id)=>({near:land(name,id)});
+judged('Oceania, off Palau',regions,region('Oceania'),at(7.5,136),'right, nothing');
+judged('Oceania, off Darwin',regions,region('Oceania'),at(-11.5,127),'right, nothing');
+judged('Oceania, by Tahiti',regions,region('Oceania'),at(-17,-150),'right, nothing');
+judged('Oceania, between Philippine islands',regions,region('Oceania'),at(10.45,123.8,near('Philippines','608')),'wrong, Philippines');
+judged('Oceania, just off New Guinea',regions,region('Oceania'),at(-0.8,136,near('Indonesia','360')),'wrong, Indonesia');
+judged('Oceania, just off Australia',regions,region('Oceania'),at(-26,113,near('Australia','036')),'right, Australia');
+for (const [where,lat,lng] of [['South China Sea',13,114],['off Vietnam',10.5,110.5],['Java Sea',-5,111],['Banda Sea',-5,127],['off Mexico',20,-131]])
+  judged(`Oceania, ${where}`,regions,region('Oceania'),at(lat,lng),inWater);
 for (const [where,lat,lng] of [['off Japan',30,145],['off Peru',-10,-90],['off Africa',-10,60],['by Antarctica',-60,170]])
   judged(`Oceania, ${where}`,regions,region('Oceania'),at(lat,lng),"hint: That's open water. Click a country.");
 judged("Caribbean, in Oceania's waters",regions,region('Caribbean'),at(-10,170),"hint: That's open water. Click a country.");
@@ -480,6 +560,7 @@ for (const d of POINT_QUIZZES.deserts) {
 const regionsOf={};
 for (const [r,l] of Object.entries(WORLD_REGIONS)) for (const n of l) (regionsOf[n]=regionsOf[n]||[]).push(r);
 eq('regions with a color and a place for the name',Object.keys(REGION_LOOKS).sort().join(),Object.keys(WORLD_REGIONS).sort().join());
+eq('the Sahel and Sub-Saharan Africa have different colors',REGION_LOOKS['Sahel Africa'].color===REGION_LOOKS['Sub-Saharan Africa'].color,false);
 // "Darker countries belong to two" is all the home map can say.
 const inThree=Object.keys(regionsOf).filter(n=>regionsOf[n].length>2);
 check('no country is in three regions',!inThree.length,inThree.join());
@@ -536,6 +617,21 @@ none('no question about a country that is left out',idsOf(byName.filter(q=>
 none('every HDI question has the right answer',MODES.hdi.items(QUIZZES.hdi,[])
   .filter(i=>!HDI_TIERS[MODES.hdi.answer(i)].includes(i.name)).map(i=>i.name));
 
+// The feedback on a phone held sideways, and the list of misses
+eq('choices in the middle of a sentence',ZONE_MAPS.agriculture.zones.slice(-4).map(z=>lowerFirst(z.name)).join('; '),
+  'livestock ranching; Mediterranean; commercial gardening; little or no agriculture');
+
+// The list of misses says what was right, not only what was asked.
+const titled=(kind,item)=>MODES[kind].title(item);
+eq('HDI misses name the level',['Cambodia','Norway','Chad']
+  .map(name=>titled('hdi',{name})).join('; '),'Cambodia (medium); Norway (very high); Chad (low)');
+eq('crop misses name the crops',['South Dakota','Kansas','Illinois','Utah'].map(name=>titled('crop-choice',{name})).join('; '),
+  'South Dakota (corn and spring wheat); Kansas (corn and winter wheat); Illinois (corn); Utah (none of these)');
+// Deserts are painted, so their legend is for areas. The rest of that kind are dots and lines.
+eq('quizzes about places whose answers are areas',idsOf(quizzes.filter(q=>q.type==='point'&&legendOf(q)===AREAS_LEGEND)).join(),'deserts');
+eq('and the ones that are dots and lines',quizzes.filter(q=>q.type==='point'&&legendOf(q)===MARKS_LEGEND).length,
+  quizzes.filter(q=>q.type==='point').length-1);
+
 stateFeatures.set('Utah',land('Utah')); // indexFeatures() does this from the map
 const clicked=quizzes.filter(q=>!q.subs&&!modeOf(q).choices).map(cat=>{
   const items=modeOf(cat).items(cat,[]);
@@ -543,6 +639,38 @@ const clicked=quizzes.filter(q=>!q.subs&&!modeOf(q).choices).map(cat=>{
 });
 none('judge.js knows every kind that is answered by clicking',idsOf(clicked.filter(q=>!q.verdict)));
 eq('the kinds that are',Object.keys(MODES).filter(k=>!MODES[k].choices).join(),'point,waterway,city,country,state,region,zone,crop');
+
+// Practice asks only what was missed. So it's only for kinds whose questions can stand
+// alone, and the map must not show which those are.
+eq('the kinds without practice',Object.keys(MODES).filter(k=>MODES[k].noPractice).join(),'crop');
+const promptIn=(cat,items,i)=>{ quiz={cat,items,index:0}; return modeOf(cat).prompt(items[i]); };
+none('any one question of the others can be asked alone',idsOf(quizzes.filter(q=>!q.subs&&!modeOf(q).noPractice).filter(cat=>{
+  const items=modeOf(cat).items(cat,[]);
+  return items.some((item,i)=>promptIn(cat,items,i)!==promptIn(cat,[item],0));
+})));
+none('a city quiz in practice still has every dot',idsOf(quizzes.filter(q=>q.type==='city').filter(cat=>{
+  const all=modeOf(cat).items(cat,[]);
+  quiz={cat,all,items:[all[0]],shown:{dots:[]}};
+  modeOf(cat).start();
+  return all.some(item=>!quiz.shown.dots.some(d=>d.item===item));
+})));
+
+// A country is shown closer if it's small on this screen. A phone can be turned during the
+// question, and the map can ask again after they have left the quiz.
+{
+  let shown, size=30;
+  const real={color};
+  Object.assign(globalThis,{ color:name=>name, startView:()=>quiz.cat&&{whole:true},
+    MapView:{ wholeSize:()=>size, centerOf:()=>[0,0], show(scene){ shown=scene; } } });
+  quiz={cat:QUIZZES.hdi,now:{fills:[],dots:[]}};
+  askAbout([land('Chad')]);
+  const viewAt=(px)=>{ size=px; return shown.view().whole?'whole map':'closer'; };
+  eq('a country that is large, then small on a turned phone',[viewAt(30),viewAt(15)].join(', '),'whole map, closer');
+  quiz=null;
+  eq('and once they have left the quiz',[viewAt(30),viewAt(15)].join(', '),'whole map, closer');
+  Object.assign(globalThis,{...real,startView:undefined,MapView:undefined});
+}
+quiz=null;
 
 const dotted=quizzes.filter(q=>['city','waterway'].includes(q.type)); // the others need the map
 none('every city and chokepoint is named on the home map',idsOf(dotted.filter(q=>modeOf(q).overview(q,[]).marks.labels.length!==modeOf(q).count(q,[]))));
@@ -556,7 +684,7 @@ eq('climate key',read('climate'),'Tropical; Tropical rainy; Tropical wet and dry
   'Cold Mid-Latitude; Humid continental, warm summer; Humid continental, cool summer; Subarctic | '+
   'Polar; Arctic; Ice cap / Mountains; Highland');
 eq('HDI key',read('development'),'Very high, 0.800 and up | High, 0.700 to 0.799 | Medium, 0.550 to 0.699 | Low, below 0.550 | Not in this quiz');
-const swatches=[...Object.values(MODES).flatMap(m=>m.legend||[]),
+const swatches=[...quizzes.filter(q=>!q.subs).flatMap(q=>legendOf(q)||[]),
   ...CATEGORIES.filter(c=>modeOf(c).key).flatMap(c=>keyOf(c).columns.flat().flatMap(x=>x.swatches||[]))];
 none('every color in a legend or key is a zone\'s own or in style.css',
   swatches.filter(({color:c})=>!/^#[0-9a-f]{6}$/.test(c)&&!css.includes(`--${c}:`)).map(s=>`${s.name}: ${s.color}`));

@@ -43,8 +43,8 @@ read them for values, then write plain HTML and CSS.
 
 | On screen | System component | In `style.css` |
 |---|---|---|
-| Try again, Start, Next, Check answer | Button, primary | `.button.primary` |
-| Choose another quiz, answer choices | Button, secondary | `.button.secondary`, `.choice` |
+| Try again, Take the whole quiz, Start, Next, Check answer | Button, primary | `.button.primary` |
+| Practice what you missed, Choose another quiz, answer choices | Button, secondary | `.button.secondary`, `.choice` |
 | Answer choices when several can be right | Button, secondary, with a checkbox icon and a 14% ink wash when selected | `.choice[aria-pressed]` |
 | Checkbox that leaves out small countries | None. The browser's own, 20px, in the primary color, with body text beside it and a muted line below | `#small` |
 | Gold line under a headline | EyebrowRule | `.gold-rule` |
@@ -76,11 +76,16 @@ This app's own:
   illustrations, icons for categories, or cards around it.
 - **Color belongs to the map.** The system keeps color off controls. Here color
   is data (zones, development levels, crops) or the state of an answer, and
-  it is never the only signal: a wrong answer also gets a cross and words.
+  it is never the only signal: a wrong answer also gets a cross and words. Areas that
+  were right or wrong differ in lightness, for color-blind students. `node test_design.js`
+  measures that.
+- **An ink outline marks the area in question**: a zone, a desert after a miss, or the
+  country or state of a multiple-choice question, before and after it's answered. Gold
+  alone isn't enough there, because corn states are gold too.
 - **No product name or logo.** The headline says what the page is for. The
   system's Wordmark component is not used. The browser tab has an icon,
   `favicon.svg`, but it stays off the page.
-- **A small hollow ring is a country too small to see.** It fills in green,
+- **A small hollow ring is a country too small to see**, or D.C. It fills in green,
   gold or red with the answer. Don't use hollow rings for anything else.
 - **Three waterlines follow every coast**, like an engraved atlas. Computers and
   browsers that draw slowly get only the one nearest the coast. See "Drawing
@@ -92,6 +97,9 @@ This app's own:
 - **Draw places in their real shape**, never as a rectangle or a rough zigzag. See
   "Place outlines" in `../CLAUDE.md`.
 - **Buttons say what happens next**: "Next city", not "Continue".
+- **On a phone held sideways, the map comes first.** In windows at most 480px high the
+  question is in 18px serif, the choices are in one row, and the feedback takes their
+  place. Buttons keep their touch size there: at least 44px each way.
 - Climate and agriculture colors come from the class PDF, through `zones.js`.
   Don't restyle them: matching the handout is the point.
 
@@ -105,11 +113,11 @@ These live in the `:root` block of `style.css`.
 | `--map-waterline`, `--map-graticule` | Lines around coasts, latitude and longitude |
 | `--map-target` | What a question is about, or the right answer after a miss |
 | `--map-correct`, `--map-wrong` | Dots, lines and marks once answered |
-| `--map-correct-area`, `--map-wrong-area` | The same for whole countries and states |
+| `--map-correct-area`, `--map-wrong-area` | The same for whole countries, states and deserts |
 | `--hdi-1` to `--hdi-4` | Very high, high, medium, low development |
 | `--crop-corn`, `--crop-wheat`, `--crop-both` | US crops |
 | `--region-gold`, `-rose`, `-brown`, `-sage`, `-violet` | World regions on the home map. Neighboring regions never share one. Sage also marks the Sahel and Siberia, which aren't deserts |
-| `--region-gold-dark`, `-rose-dark`, `-brown-dark` | Countries in two regions |
+| `--region-gold-dark`, `-rose-dark` | Countries in two regions |
 
 `map.js` reads the base map colors from these variables when it starts, so a
 change in `style.css` reaches the canvas too.

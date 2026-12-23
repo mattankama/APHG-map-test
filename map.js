@@ -32,6 +32,11 @@ const MapView = (() => {
   // for its ring to show.
   const CLICK_REACH = 9;
   const EDGE_REACH = 10;             // px: how far past the edge of the globe a click may be
+  const CLICK_SLIP = 4;              // px: moving less than this between press and release is still a click
+  // px: a click could mean either of two dots that are closer together than the first
+  // number, if it's almost as near to one as to the other, to within the second.
+  const DOTS_TOGETHER = 16, DOTS_ALIKE = 6;
+  const MOST_HIDDEN = 1 / 3;         // how much of a place its own name may hide
   const TINY = 3.5;                  // base units, about 1.2 degrees: gets a ring
   const CLOSE_UP = 22;               // base units, about 8 degrees: comeCloser() shows this much each way
 
@@ -58,6 +63,8 @@ const MapView = (() => {
   let slow = (navigator.deviceMemory || 8) <= 4; // can't redraw every frame. Once on, it stays on.
   let lateFrames = 0;                // in this movement
   let flight = null;                 // { target, up } from moveTo() until it lands
+  let stopped = null;                // the flight that a press has just interrupted
+  let pressed = null;                // { flight, frame, t } while they hold the map: how it was before
   let job = null;                    // { steps, t, paint }: a drawing being made a step at a time
   // The canvas, and one under it on slow computers. `t` is the transform it was
   // drawn at, and `sea` a copy of it without the land.
@@ -309,6 +316,8 @@ const MapView = (() => {
       },
       zones: new Map(),
       fills: new WeakMap(),
+      outlines: new WeakMap(),
+      places: new WeakMap(),
     };
   }
 
@@ -414,6 +423,24 @@ const MapView = (() => {
     return b.zones.get(key);
   }
 
+  // The outline of a country or state. Islands only a few px wide go without: lots of
+  // them, as in Canada, would run together into a black mass.
+  function outlineOf(b, feature) {
+    if (!b.outlines.has(feature)) {
+      const { rings, parts } = b.shape(feature);
+      b.outlines.set(feature, detailed(function* (level) {
+        const out = [];
+        for (const [i, [x0, y0, x1, y1]] of parts.entries()) {
+          if (Math.max(x1 - x0, y1 - y0) * level < 5) continue;
+          out.push({ points: simplify(rings[i], slack(level, 0.35)), closed: true });
+          yield;
+        }
+        return toPath2D(out);
+      }));
+    }
+    return b.outlines.get(feature);
+  }
+
   // Colored countries and states as few paths as possible. Only neighbors in the
   // list go together, because later ones are painted over earlier ones.
   function fillsOf(b, fills) {
@@ -433,23 +460,28 @@ const MapView = (() => {
   // ---------------------------------------------------------
 
   // paint = {
-  //   fills:  [[feature, color], ...]
-  //   zones:  [{ areas, color, outline }, ...]   from ZONE_MAPS
+  //   fills:  [[feature, color, outline], ...]
+  //   zones:  [{ areas, color, outline, border }, ...]   areas from ZONE_MAPS, or like them
+  //           An `outline` is a bold line in ink, for what a question is about. A
+  //           `border` is a thin one that keeps neighbors of the same color apart.
   //   softBorders: true to let painted colors dominate
   //   sea:    override, for the bodies of water preview
   // }
 
   // Everything in a paint that comes in levels of detail
-  const layersOf = (b, paint) => [b.land, b.coast, b.borders, ...(paint.zones || []).map((z) => zonePath(b, z.areas))];
+  const layersOf = (b, { zones = [], fills = [] }) => [b.land, b.coast, b.borders,
+    ...zones.map((z) => zonePath(b, z.areas)),
+    ...fills.filter(([, , outline]) => outline).map(([feature]) => outlineOf(b, feature))];
 
   // The paths draw() needs for a stage at transform t. Where there's no time to
   // make a level of detail, `pick` is "near", and then `exact` can be false.
   function detailFor(b, t, w, h, paint, pick = "at", level = levelFor(t.k)) {
     const layers = layersOf(b, paint);
-    const [land, coast, borders, ...zones] = layers.map((l) => l[pick](level));
+    const [land, coast, borders, ...others] = layers.map((l) => l[pick](level));
+    const zones = others.splice(0, (paint.zones || []).length);
     return {
       land: land.fill(t, w, h, 2), edge: land.edge(t, w, h, 2), borders: borders(t, w, h, 2),
-      coast: coast(t, w, h, 16, minIsland(t.k)), zones, fills: fillsOf(b, paint.fills || []),
+      coast: coast(t, w, h, 16, minIsland(t.k)), zones, outlines: others, fills: fillsOf(b, paint.fills || []),
       exact: layers.every((l) => l.has(level)),
     };
   }
@@ -499,7 +531,7 @@ const MapView = (() => {
     if (paint.zones && paint.zones.length) {
       c.save();
       c.clip(detail.land); // traced zones run past the coast on purpose
-      paint.zones.forEach(({ color, outline }, i) => {
+      paint.zones.forEach(({ color, outline, border }, i) => {
         const zone = detail.zones[i];
         c.fillStyle = c.strokeStyle = color;
         c.lineWidth = 0.6 * px; // hides hairline gaps between neighbors
@@ -508,6 +540,10 @@ const MapView = (() => {
         if (outline) {
           c.strokeStyle = colors.ink;
           c.lineWidth = Math.min(2.6, 1 + w / 700) * px; // lighter on phones
+          c.stroke(zone);
+        } else if (border) {
+          c.strokeStyle = colors.ink;
+          c.lineWidth = 0.9 * px;
           c.stroke(zone);
         }
       });
@@ -520,6 +556,17 @@ const MapView = (() => {
     c.strokeStyle = colors.coast;
     c.lineWidth = 0.8 * px;
     c.stroke(detail.edge);
+
+    // The color goes on again on top of the line, so that only the half outside the edge
+    // shows. The other half would cover most of a thin country, such as Chile.
+    c.strokeStyle = colors.ink;
+    c.lineWidth = 2.8 * px;
+    for (const outline of detail.outlines) c.stroke(outline);
+    for (const [feature, color, outline] of paint.fills || []) {
+      if (!outline) continue;
+      c.fillStyle = color;
+      c.fill(b.shape(feature).path);
+    }
   }
 
   function draw(...args) {
@@ -778,12 +825,15 @@ const MapView = (() => {
   // marks = {
   //   dots:   [{ at: [lng, lat], cls, r, feature }]
   //   lines:  [{ path: [[lng, lat], ...], cls }]
-  //   labels: [{ at: [lng, lat], text, cls, keep, gap, centered, onLine, inside, aside }]
+  //   labels: [{ at: [lng, lat], text, cls, keep, gap, centered, onLine, around, inside, aside }]
   // }
   // `keep` labels always show; others are dropped where they'd collide.
   // A label goes beside its place, on whichever side is free, `gap` px away (12
   // if left out). A `centered` one goes on the place itself, and an `onLine` one
   // above or below it, for a line that runs left to right.
+  // One that goes `around` a place ({ features } or { areas }, as in a view's `look`)
+  // is on it like a centered one, unless it would hide too much of it at this scale.
+  // Then it's just outside the edge.
   // One that is wider than the feature it belongs `inside` goes to `aside`
   // ([lng, lat]) instead, with a line between the two.
   // A dot with a `feature` is a ring around a tiny country. It goes away once
@@ -792,6 +842,7 @@ const MapView = (() => {
   // A dot can have other fields too. describe() hands back the dot as it was given.
   function marks({ dots = [], lines = [], labels = [] } = {}) {
     labels = labels.map((l) => ({ ...l, xy: l.xy || base.projection(l.at) })).filter((l) => l.xy).map((l) => {
+      if (l.around) return { ...l, place: placeOf(l.around) };
       if (!l.inside) return l;
       const [x0, y0, x1, y1] = base.shape(l.inside).main;
       return { ...l, room: [x1 - x0, y1 - y0], isOut: false, home: l.xy, away: l.aside && base.projection(l.aside) };
@@ -804,6 +855,43 @@ const MapView = (() => {
       labels,
     };
     renderMarks();
+  }
+
+  // What a label `around` a place has to know about it, in base units:
+  //   edge   the outline of its largest part
+  //   box    the box around that
+  //   parts  the boxes of its other parts, such as Corsica
+  //   inner  points spread evenly over the largest part
+  //   roomy  what roomyFrom() found, by the width of the name
+  function placeOf({ features = [], areas = [] }) {
+    const key = features[0] || areas[0];
+    if (!base.places.has(key)) {
+      const rings = [...features.flatMap((f) => base.shape(f).rings.map((r) => r.points)),
+                     ...areas.flatMap((a) => a.rings.map((r) => r.map((p) => base.projection(p))))];
+      const main = d3.greatest(rings, (r) => Math.abs(d3.polygonArea(r)));
+      const box = boundsOf([{ points: main }]), [x0, y0, x1, y1] = box, steps = d3.range(0.025, 1, 0.05);
+      const points = simplify({ points: main, closed: true }, Math.max(x1 - x0, y1 - y0) / 200);
+      base.places.set(key, {
+        box,
+        edge: [...points, points[0]],
+        parts: rings.filter((r) => r !== main).map((r) => boundsOf([{ points: r }])),
+        inner: d3.cross(steps, steps, (i, j) => [x0 + (x1 - x0) * i, y0 + (y1 - y0) * j])
+          .filter((p) => d3.polygonContains(points, p)),
+        roomy: new Map(),
+      });
+    }
+    return base.places.get(key);
+  }
+
+  // The scale from which a name in the middle of its place hides little enough of it.
+  // The name hides each point up to the scale that moves the point out from under it.
+  function roomyFrom({ place, xy: [x, y], width: w, size }) {
+    if (!place.roomy.has(w)) {
+      const across = w / 2 + 2, down = size * 0.62; // with the white around the letters
+      const scales = place.inner.map(([px, py]) => Math.min(across / Math.abs(px - x), down / Math.abs(py - y)));
+      place.roomy.set(w, d3.quantile(scales, 1 - MOST_HIDDEN) || 0);
+    }
+    return place.roomy.get(w);
   }
 
   const isShown = (dot) => dot.size * T.k < dot.r * 3.6;
@@ -879,12 +967,18 @@ const MapView = (() => {
     Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
     Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 
-  // Boxes around dots and along lines, so names don't sit on their own river
+  // Boxes around dots and along lines, so names don't sit on their own river, and
+  // around places that are too small for their names. Those have the label as `of`.
   function marksInTheWay() {
     const boxes = marked.dots.filter(isShown).map((d) => {
       const [x, y] = T.apply(d.xy);
       return [x - d.r, y - d.r, x + d.r, y + d.r];
     });
+    for (const l of marked.labels) {
+      if (!l.place || T.k >= l.roomy) continue;
+      const [x0, y0, x1, y1] = l.place.box;
+      boxes.push(Object.assign([...T.apply([x0, y0]), ...T.apply([x1, y1])], { of: l }));
+    }
     for (const { points, cls } of marked.lines) {
       if (/reference|leader/.test(cls)) continue;
       d3.pairs(points.map((p) => T.apply(p)), ([x0, y0], [x1, y1]) => {
@@ -900,6 +994,95 @@ const MapView = (() => {
 
   // How far up or down a name can go in a feature of this size, in px
   const slide = (room, size) => Math.max(0, Math.min(height, (room[1] * T.k - size) / 2));
+
+  // How far a line of points reaches along one axis, between two values on the other:
+  // [least, most]. Infinity and -Infinity if it doesn't get there. `across` is 0 to go
+  // along x and 1 along y.
+  function reachOf(points, across, from, to) {
+    const up = 1 - across;
+    let least = Infinity, most = -Infinity;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i], slope = (b[across] - a[across]) / (b[up] - a[up]);
+      if (Math.max(a[up], b[up]) < from || Math.min(a[up], b[up]) > to) continue;
+      for (const p of [a, b]) {
+        const outside = Math.max(from, Math.min(to, p[up])) - p[up]; // cut off there
+        const at = p[across] + (outside ? slope * outside : 0);
+        if (at < least) least = at;
+        if (at > most) most = at;
+      }
+    }
+    return [least, most];
+  }
+
+  // The ways to put a name just outside the edge of its place: level with its middle,
+  // below and above it, and then a line higher and lower at its sides. `edge` is how far
+  // the place reaches there in base units, so that the name can keep up with it while
+  // the map zooms, and `off` is px down from the middle. They're kept for as long as the
+  // scale is the same, along with what is under the name there.
+  function waysBeside(l) {
+    const { ways, place, xy: [x, y], width: w, size } = l, { k } = T;
+    if (ways && ways.k === k && ways.w === w) return ways;
+    const level = (off) => {
+      const [left, right] = reachOf(place.edge, 0, y + (off - size / 2) / k, y + (off + size / 2) / k);
+      if (off && !isFinite(left)) return []; // it doesn't reach that far up or down
+      return [{ side: "right", edge: right - x, off }, { side: "left", edge: left - x, off }];
+    };
+    const [top, bottom] = reachOf(place.edge, 1, x - w / 2 / k, x + w / 2 / k);
+    l.ways = [...level(0), { side: "below", edge: bottom - y }, { side: "above", edge: top - y },
+              ...level(-1.2 * size), ...level(1.2 * size)];
+    return Object.assign(l.ways, { k, w });
+  }
+
+  const ON = { side: "on" }; // on the place itself
+
+  // One of those ways as a spot at this scale, at least `gap` px from the middle
+  function spotFor({ size, gap = 0, width: w, xy }, way) {
+    const clear = 7, edge = way.edge * T.k;
+    switch (way.side) {
+      case "right": return ["start", Math.max(gap, edge + clear), way.off + size * 0.35, way];
+      case "left": return ["end", Math.min(-gap, edge - clear), way.off + size * 0.35, way];
+      case "below": return ["middle", 0, Math.max(gap, edge + clear) + size * 0.7, way];
+      case "above": return ["middle", 0, Math.min(-gap, edge - clear), way];
+    }
+    // The longest names are pushed sideways if they'd stick out of the map.
+    const [x] = T.apply(xy), half = w / 2 + 8;
+    const push = Math.max(insets.left + half, Math.min(width - insets.right - half, x)) - x;
+    return ["middle", Math.abs(push) < half ? push : 0, size * 0.35, way];
+  }
+
+  // Whether a name there would be at sea (0), partly on some coast (1) or on a neighbor (2)
+  function landUnder(l, way) {
+    if (way.land === undefined) {
+      const [x0, y0, x1, y1] = boxAt(l, spotFor(l, way));
+      let onLand = 0; // of 9 points along the name
+      for (let i = 0; i < 9 && onLand < 3; i++) if (featureAt(x0 + (x1 - x0) * i / 8, (y0 + y1) / 2)) onLand++;
+      way.land = Math.ceil(onLand / 2);
+    }
+    return way.land;
+  }
+
+  // For a label `around` a place. It's on the place if that leaves enough of it to see,
+  // and otherwise beside it, at sea if possible. A country's or state's name on a neighbor
+  // could be taken for the neighbor's, so only a `keep` label goes there: its place is the
+  // one that's highlighted. `side` is the one to try first, if any.
+  // Finding out what is under a name takes the longest. So this is a generator, and leaves
+  // out what `taken` rules out anyway: a name that isn't `keep` can't go on top of others.
+  function* spotsAround(l, taken, side) {
+    const most = l.keep || !l.around.features ? 2 : 1;
+    const ways = waysBeside(l).filter((way) => l.keep || isFree(boxAt(l, spotFor(l, way)), taken));
+    if (!l.isOut) yield spotFor(l, ON);
+    for (const way of ways) if (way.side === side && landUnder(l, way) <= most) yield spotFor(l, way);
+    for (let land = 0; land <= most; land++) {
+      for (const way of ways) if (way.side !== side && landUnder(l, way) === land) yield spotFor(l, way);
+    }
+    if (most < 2 && l.isOut) yield spotFor(l, ON);
+  }
+
+  // Is this place, or a name beside it, anywhere near the stage?
+  function isNear({ place, width: w }) {
+    const [x0, y0] = T.apply([place.box[0], place.box[1]]), [x1, y1] = T.apply([place.box[2], place.box[3]]);
+    return x1 > -w - 60 && x0 < width + w + 60 && y1 > -80 && y0 < height + 80;
+  }
 
   // Where a label may go, best first: [text-anchor, dx, dy]
   function spotsOf({ gap = 12, size, centered, onLine, room, isOut, home, away }) {
@@ -926,10 +1109,15 @@ const MapView = (() => {
     return [left - 2, y + dy - l.size * 0.8, left + l.width + 2, y + dy + l.size * 0.25];
   }
 
+  const hiddenBy = (taken, box) => d3.sum(taken, (b) => overlap(box, b)) * 3;
+  const isFree = (box, taken) => hiddenBy(taken, box) < 0.5;
+
   // The first spot clear of other labels, dots and the edges, or the least bad.
+  // null if there are no `spots`.
   // A name whose place is off the map is fine out there: it's ready to be
   // dragged into view.
   function bestSpot(l, spots, taken, inTheWay) {
+    const parts = l.place ? l.place.parts.map((b) => [...T.apply([b[0], b[1]]), ...T.apply([b[2], b[3]])]) : [];
     const area = [insets.left + 6, insets.top + 6, width - insets.right - 6, height - insets.bottom - 6];
     const [x, y] = T.apply(l.xy), away = !l.keep && (x < 0 || y < 0 || x > width || y > height);
     let best = null;
@@ -937,8 +1125,10 @@ const MapView = (() => {
       const box = boxAt(l, spot);
       const unseen = away && !overlap(box, [0, 0, width, height]);
       const outside = unseen ? 0 : (box[2] - box[0]) * (box[3] - box[1]) - overlap(box, area);
-      const blocked = outside * 4 + d3.sum(taken, (b) => overlap(box, b)) * 3;
-      const cost = blocked + (l.centered ? 0 : d3.sum(inTheWay, (b) => overlap(box, b)));
+      const blocked = outside * 4 + hiddenBy(taken, box);
+      // Its own place is only in the way of a name that would go on it.
+      const cost = blocked + (l.centered ? 0 : d3.sum(inTheWay, (b) => (b.of === l && spot[3] !== ON ? 0 : overlap(box, b)))) +
+        (l.place && spot[3] !== ON ? d3.sum(parts, (b) => overlap(box, b)) : 0);
       if (!best || cost < best.cost - 0.5) best = { spot, box, blocked, cost };
       if (cost < 0.5) break;
     }
@@ -952,6 +1142,11 @@ const MapView = (() => {
     setStyle(l.node, "display", shown ? "" : "none");
   }
 
+  function hideLabel(l) {
+    l.shown = false;
+    setStyle(l.node, "display", "none");
+  }
+
   // Sets the width and size of every label. Measuring is slow if anything has
   // changed since the last time, so all of it comes before any changes.
   const measured = new Map();
@@ -962,12 +1157,20 @@ const MapView = (() => {
       const w = l.node.getComputedTextLength(); // 0 if the map is hidden
       if (w) measured.set(keyOf(l), { width: w, size: parseFloat(getComputedStyle(l.node).fontSize) || 15 });
     }
-    for (const l of marked.labels) Object.assign(l, measured.get(keyOf(l)) || { width: 0, size: 15 });
+    for (const l of marked.labels) {
+      Object.assign(l, measured.get(keyOf(l)) || { width: 0, size: 15 });
+      if (l.place) l.roomy = roomyFrom(l);
+    }
   }
 
-  // For a label that belongs inside a feature: moves it out or back in, whichever
-  // suits the scale. Returns whether it needs a new spot.
+  // For a label that belongs inside or around a place: moves it out or back in,
+  // whichever suits the scale. Returns whether it needs a new spot.
   function resettle(l) {
+    if (l.place) {
+      const before = l.isOut;
+      l.isOut = T.k < l.roomy;
+      return l.isOut !== before;
+    }
     if (!l.room) return false;
     const isOut = Boolean(l.away) && l.width > l.room[0] * T.k;
     const fits = isOut || !l.spot || Math.abs(l.dy - l.size * 0.35) <= slide(l.room, l.size) + 1;
@@ -988,10 +1191,13 @@ const MapView = (() => {
     for (const l of ranked) {
       resettle(l);
       // Where someone has moved the map themselves, a name stays on the side of
-      // its dot it was on if it can, so that letting go doesn't shuffle them.
-      const spots = l.spot && !lastFrame ? [l.spot, ...spotsOf(l)] : spotsOf(l);
+      // its place it was on if it can, so that letting go doesn't shuffle them.
+      const stays = l.spot && !lastFrame;
+      const spots = l.place ? (l.keep || isNear(l) ? spotsAround(l, taken, stays && l.spot[3].side) : [])
+        : stays ? [l.spot, ...spotsOf(l)] : spotsOf(l);
       const best = bestSpot(l, spots, taken, inTheWay);
-      putLabel(l, best.spot, l.keep || best.blocked < 0.5);
+      if (best) putLabel(l, best.spot, l.keep || best.blocked < 0.5);
+      else hideLabel(l);
       if (l.shown) taken.push(best.box);
     }
     placeMarks();
@@ -1001,24 +1207,31 @@ const MapView = (() => {
   // one that runs into a more important one goes to another side of its dot, or
   // away. Otherwise, hidden ones appear once there is room. It's never both at
   // once, or names would flicker.
+  // One `around` a place takes longer to find a spot for, and the results can have
+  // 200 of them. So unless it's a `keep` one, it only keeps up with the edge of its place,
+  // and gets out of the way of others. The rest has to wait until the map is still.
   function adjustLabels() {
     const zoomingOut = T.k < labelK, taken = [];
     labelK = T.k;
     let inTheWay = null;
     const place = (l) => {
       inTheWay = inTheWay || marksInTheWay();
-      const best = bestSpot(l, spotsOf(l), [...covered, ...taken], inTheWay);
-      putLabel(l, best.spot, best.blocked < 0.5);
+      const best = bestSpot(l, l.place ? spotsAround(l, taken, l.spot && l.spot[3].side) : spotsOf(l), [...covered, ...taken], inTheWay);
+      putLabel(l, best.spot, l.keep || best.blocked < 0.5);
       if (l.shown) taken.push(best.box);
     };
+    const canWait = (l) => l.place && !l.keep;
     for (const l of ranked) {
-      const moved = resettle(l);
+      const moved = !canWait(l) && resettle(l);
       if (!l.shown) continue;
+      if (l.place && !moved) [, l.dx, l.dy] = l.spot = spotFor(l, l.spot[3]);
       const box = moved ? null : boxAt(l, l.spot);
-      if (moved || (zoomingOut && !l.keep && taken.some((b) => overlap(box, b) > 0.5))) place(l);
+      const isInTheWay = !moved && zoomingOut && !l.keep && taken.some((b) => overlap(box, b) > 0.5);
+      if (isInTheWay && canWait(l)) hideLabel(l);
+      else if (moved || isInTheWay) place(l);
       else taken.push(box);
     }
-    if (!zoomingOut) ranked.filter((l) => !l.shown).forEach(place);
+    if (!zoomingOut) ranked.filter((l) => !l.shown && !canWait(l)).forEach(place);
   }
 
   // ---------------------------------------------------------
@@ -1065,6 +1278,9 @@ const MapView = (() => {
             d3.max(points, (p) => p[0]), d3.max(points, (p) => p[1])];
   }
 
+  // Transform that puts a point, in base units, in the middle of the stage
+  const centeredOn = ([x, y], k) => d3.zoomIdentity.translate(width / 2 - k * x, height / 2 - k * y).scale(k);
+
   function moveTo(frame, animate) {
     lastFrame = frame;
     movedAt = performance.now();
@@ -1072,6 +1288,7 @@ const MapView = (() => {
     zoom.scaleExtent([wholeScale() * 0.9, wholeScale() * MAX_ZOOM]);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     svg.interrupt();
+    stopped = null;
     const target = frame();
     if (!animate || still || same(target, T)) return jump(target);
     flight = { target, up: false };
@@ -1093,17 +1310,6 @@ const MapView = (() => {
     jumping = false;
   }
 
-  function fitWhole({ animate = true, right = 0, below = 0 } = {}) {
-    moveTo(() => fit(base.whole, { right, below }), animate);
-  }
-
-  // Fills the stage with [west, south, east, north].
-  function fitView(view, { animate = true, cover = true, pad = 0, right = 0, below = 0 } = {}) {
-    if (!view) return fitWhole({ animate, right, below });
-    const box = boxOf(view);
-    moveTo(() => fit(box, { cover, pad, right, below }), animate);
-  }
-
   // Box around any mix of [lng, lat] points, features and traced areas.
   function boxAround({ points = [], features = [], areas = [] }) {
     const boxes = [
@@ -1115,14 +1321,11 @@ const MapView = (() => {
                            d3.max(boxes, (b) => b[2]), d3.max(boxes, (b) => b[3])] : null;
   }
 
-  // Brings places into view, without zooming in so far that the surroundings
-  // stop being recognizable.
-  function frame(places, { animate = true, zoomLimit = 6 } = {}) {
-    const box = boxAround(places);
-    if (!box) return;
-    moveTo(() => fit(box, {
-      pad: Math.min(120, width / 6, height / 6), maxScale: wholeScale() * zoomLimit,
-    }), animate);
+  // Transform for a view, as show() takes it
+  function transformFor({ whole, box, look, zoomLimit = 6, cover = true, pad, right, below }) {
+    // Without zooming in so far that the surroundings stop being recognizable
+    if (look) return fit(boxAround(look), { pad: Math.min(120, width / 6, height / 6), maxScale: wholeScale() * zoomLimit });
+    return whole || !box ? fit(base.whole, { right, below }) : fit(boxOf(box), { cover, pad, right, below });
   }
 
   // Close enough to tell the countries around a click apart, on any screen
@@ -1139,11 +1342,14 @@ const MapView = (() => {
     return t.translate(x - Math.max(x0, Math.min(x1, x)), y - Math.max(y0, Math.min(y1, y)));
   }
 
-  // Would someone have trouble seeing this where the map is now?
+  // Where the map is, or will be once it has landed
+  const destination = () => (flight ? flight.target : T);
+
+  // Would someone have trouble seeing this there?
   function hardToSee(places, minSize) {
-    const box = boxAround(places);
+    const box = boxAround(places), t = destination();
     if (!box) return false;
-    const [x0, y0] = T.apply([box[0], box[1]]), [x1, y1] = T.apply([box[2], box[3]]);
+    const [x0, y0] = t.apply([box[0], box[1]]), [x1, y1] = t.apply([box[2], box[3]]);
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, edge = 30;
     return Math.max(x1 - x0, y1 - y0) < minSize ||
       cx < insets.left + edge || cx > width - insets.right - edge ||
@@ -1155,7 +1361,7 @@ const MapView = (() => {
   function resize(now = false) {
     const r = stage.getBoundingClientRect();
     if (r.width === width && r.height === height) return;
-    const before = width && height ? T.invert([width / 2, height / 2]) : null;
+    const { k } = destination(), before = width && height ? destination().invert([width / 2, height / 2]) : null;
     width = r.width;
     height = r.height;
     svg.attr("width", width).attr("height", height);
@@ -1165,8 +1371,7 @@ const MapView = (() => {
       moveTo(lastFrame, false);
     } else if (before) {
       zoom.scaleExtent([wholeScale() * 0.9, wholeScale() * MAX_ZOOM]);
-      jump(d3.zoomIdentity
-        .translate(width / 2 - T.k * before[0], height / 2 - T.k * before[1]).scale(T.k));
+      jump(centeredOn(before, k));
     }
     outdate();
     urgent = true;
@@ -1258,6 +1463,15 @@ const MapView = (() => {
     return nearestDot(marked.dots.map((d) => T.apply(d.xy)), x, y, DOT_REACH);
   }
 
+  // Is there another dot on top of the one a click chooses, or nearly?
+  function areDotsCrowded(x, y) {
+    const near = marked.dots.map((d) => T.apply(d.xy)).map(([dx, dy]) => ({ dx, dy, distance: Math.hypot(dx - x, dy - y) }))
+      .filter((d) => d.distance <= DOT_REACH);
+    const first = d3.least(near, (d) => d.distance);
+    return near.some((d) => d !== first && d.distance - first.distance < DOTS_ALIKE &&
+      Math.hypot(d.dx - first.dx, d.dy - first.dy) < DOTS_TOGETHER);
+  }
+
   // Everything about a click that a quiz might go by, so that judging it needs no map:
   //   x, y      where it was, in px
   //   lng, lat  the place there, or at the edge of the globe if it was past that
@@ -1265,9 +1479,10 @@ const MapView = (() => {
   //             Line runs along both edges, so a click just past them has to count.
   //   feature   the country or state right under it, or null
   //   near      that, or else the closest one within reach, or null
-  //   ring      the tiny country whose ring it means, or null
+  //   ring      the tiny country, or D.C., whose ring it means, or null
   //   dot       the nearest dot within reach, as marks() was given it, or null
-  //   crowded   whether it could mean several countries
+  //   crowded   whether it could mean several countries or states
+  //   dotsCrowded  whether it could mean several dots
   //   kmPerPx   how many km a pixel is there
   function describe(event) {
     const [x, y] = d3.pointer(event, svg.node());
@@ -1281,6 +1496,7 @@ const MapView = (() => {
       ring: ring && ring.feature,
       dot: dot ? dot.given : null,
       crowded: isCrowded(x, y),
+      dotsCrowded: areDotsCrowded(x, y),
       kmPerPx: kmPerPx(lat, lng),
     };
   }
@@ -1322,12 +1538,14 @@ const MapView = (() => {
     }, { passive: false });
 
     zoom = d3.zoom()
+      .clickDistance(CLICK_SLIP)
       .filter((event) => interactive && !event.button && (event.type === "wheel" ? !coasting : !event.ctrlKey))
       .on("start", ({ sourceEvent }) => {
         moving = true;
         lateFrames = 0;
         if (!isTheirs(sourceEvent)) return;
-        flight = null;
+        if (/^(mousedown|touchstart)$/.test(sourceEvent.type)) pressed = { flight: flight || stopped, frame: lastFrame, t: T };
+        flight = stopped = null;
         // Stopping a flight asked for a drawing, which would hold up their drag.
         if (slow && !dirty && !same(T, sharp.t)) {
           cancelAnimationFrame(frameId);
@@ -1340,12 +1558,28 @@ const MapView = (() => {
         if (isTheirs(sourceEvent)) lastFrame = flight = null;
         onMove();
       })
-      .on("end", () => {
+      .on("end", ({ sourceEvent }) => {
         moving = false;
-        if (flight && flight.up) flight = null; // one that isn't up yet is about to start
+        if (flight && flight.up) { // one that isn't up yet is about to start
+          stopped = same(T, flight.target) ? null : flight;
+          flight = null;
+        }
+        if (sourceEvent && pressed) letGo();
         if (dirty || !same(T, sharp.t)) requestRender();
         arrangeLabels();
       });
+    // A click presses on the map too, which stops a flight and can move the map a pixel
+    // or two. Neither was meant, so the flight goes on, and the view is still ours.
+    const letGo = () => {
+      const { flight: before, frame, t } = pressed;
+      pressed = null;
+      if (T.k !== t.k || Math.hypot(T.x - t.x, T.y - t.y) >= CLICK_SLIP) return;
+      if (before) {
+        moveTo(() => before.target, true); // frame() could differ, if the insets have changed
+        if (flight) flight.closer = before.closer;
+      }
+      lastFrame = frame;
+    };
     // Did they move the map themselves, since moveTo() last did?
     // Pressing on the map always counts: one made while the page was busy looks older.
     const isTheirs = (event) => Boolean(event) &&
@@ -1439,6 +1673,8 @@ const MapView = (() => {
   //              on the whole map. If there are none the map stays where it is.
   //              `pad` is px to keep free all around, and `right` and `below` at
   //              those edges, on top of the insets.
+  //              Or a function that returns one of these, if it depends on the size of
+  //              the stage. It's called again when that changes.
   //   animate:   false to jump to the view
   // }
   //
@@ -1453,10 +1689,8 @@ const MapView = (() => {
     if (scene.obstacles) setObstacles(scene.obstacles);
     if (scene.paint) paint(scene.paint);
     if (scene.marks) marks(scene.marks);
-    if (!view) return;
-    if (view.whole) fitWhole({ ...view, animate });
-    else if (view.look) frame(view.look, { ...view, animate });
-    else fitView(view.box, { ...view, animate });
+    if (!view || (view.look && !boxAround(view.look))) return;
+    moveTo(() => transformFor(typeof view === "function" ? view() : view), animate);
   }
 
   // A still picture of the map for the home screen list.
@@ -1514,11 +1748,15 @@ const MapView = (() => {
       return shape.center;
     },
     zoomBy(factor) { lastFrame = flight = null; svg.transition().duration(200).call(zoom.scaleBy, factor); },
-    // Remember a view, and go back to it unless the person has moved the map since.
-    snapshot: () => ({ frame: lastFrame, transform: T }),
-    restore({ frame: f, transform }) {
+    // Remember a view, and go back to it unless the person has moved the map since. While the
+    // map is flying, the view is where it's going. The stage may have changed size by then.
+    snapshot() {
+      const t = destination();
+      return { frame: lastFrame, center: t.invert([width / 2, height / 2]), k: t.k };
+    },
+    restore({ frame: f, center, k }) {
       if (!lastFrame) return;
-      moveTo(f || (() => transform), true);
+      moveTo(f || (() => centeredOn(center, k)), true);
       if (!f) lastFrame = null;
     },
     // Whether the map can be moved and clicked, or only moved

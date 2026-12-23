@@ -107,14 +107,15 @@
             <dd id="results-best"></dd>
           </div>
         </dl>
+        <div class="actions">
+          <button type="button" id="again" class="button primary touch"></button>
+          <button type="button" id="practice" class="button secondary touch"></button>
+          <a id="another" href="#" class="button secondary touch">Choose another quiz</a>
+        </div>
         <section id="missed">
           <h2 class="ml-heading-md">What you missed</h2>
           <ul id="missed-list"></ul>
         </section>
-        <div class="actions">
-          <button type="button" id="again" class="button primary touch">Try again</button>
-          <a id="another" href="#" class="button secondary touch">Choose another quiz</a>
-        </div>
       </main>
     </div>
 
@@ -162,6 +163,8 @@
           <div id="feedback-text">
             <p class="ml-heading-md" id="feedback-title"></p>
             <p id="feedback-detail"></p>
+            <!-- For when there's no room for the choices, which show it otherwise -->
+            <p id="feedback-chose"></p>
           </div>
           <span id="feedback-key">or press Space</span>
           <button type="button" id="next" class="button primary touch"></button>

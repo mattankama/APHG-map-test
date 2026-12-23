@@ -95,8 +95,13 @@ function distanceToPath(lat, lng, points) {
   return best * KM_PER_DEG;
 }
 
+// The same for a `path` item, whose `branches` are as good as its main line
+const distanceToLines = (item, lat, lng) =>
+  Math.min(...[item.points, ...(item.branches || [])].map((points) => distanceToPath(lat, lng, points)));
+
 // -----------------------------------------------------------
 // POINT_QUIZZES items: point, path, area, ocean, hline, vline.
+// CHOKEPOINTS are all paths.
 // `onWater` is true when the click missed every country.
 // -----------------------------------------------------------
 function hitsPlace(item, lat, lng, onWater) {
@@ -113,30 +118,50 @@ function hitsPlace(item, lat, lng, onWater) {
     case "area":
       return hitsOutline(lat, lng, item.outline) || Boolean(item.bounds) && isInBounds(lat, lng, item.bounds);
     case "path":
-      return distanceToPath(lat, lng, item.points) <= (item.tolerance || 250) ||
+      return distanceToLines(item, lat, lng) <= (item.tolerance || 250) ||
         Boolean(item.outline) && isInOutline(lat, lng, item.outline);
     default:
       return haversine(lat, lng, item.lat, item.lng) <= (item.radius || 500);
   }
 }
 
-// -----------------------------------------------------------
-// CHOKEPOINTS. A strait can be narrower than a pixel on the whole-world
-// map, so a click within 10 screen pixels also counts, but only when no
-// other waterway in the list is closer. Without that condition, a click on
-// the far end of the English Channel would pass for the Dover Strait.
-// -----------------------------------------------------------
-const WATERWAY_SLACK_PX = 10;
+// The Equator, the Tropics, the Prime Meridian and the Date Line
+const isReference = (item) => item.type === "hline" || item.type === "vline";
 
-function hitsWaterway(item, all, lat, lng, kmPerPx) {
-  const dist = distanceToPath(lat, lng, item.points);
-  if (dist <= item.tolerance) return true;
-  return dist <= WATERWAY_SLACK_PX * kmPerPx && nearestWaterway(all, lat, lng) === item;
+// How many km a click is from a place, or 0 if it's in its outline
+function distanceToPlace(item, lat, lng) {
+  switch (item.type) {
+    case "hline":
+      return Math.abs(lat - item.lat) * KM_PER_DEG;
+    case "vline": {
+      const diff = Math.abs(lng - item.lng) % 360;
+      return Math.min(diff, 360 - diff) * KM_PER_DEG * Math.cos(toRad(lat));
+    }
+    case "ocean":
+    case "area":
+      return isInOutline(lat, lng, item.outline) ? 0
+        : Math.min(...item.outline.map((ring) => distanceToPath(lat, lng, [...ring, ring[0]])));
+    case "path":
+      return item.outline && isInOutline(lat, lng, item.outline) ? 0 : distanceToLines(item, lat, lng);
+    default:
+      return haversine(lat, lng, item.lat, item.lng);
+  }
 }
 
-function nearestWaterway(all, lat, lng) {
-  return all.reduce((a, b) =>
-    distanceToPath(lat, lng, b.points) < distanceToPath(lat, lng, a.points) ? b : a);
+const nearestPlace = (all, lat, lng) =>
+  all.reduce((a, b) => (distanceToPlace(b, lat, lng) < distanceToPlace(a, lat, lng) ? b : a));
+
+// -----------------------------------------------------------
+// On the whole-world map a river or a strait is thinner than a pixel, and on
+// a phone 150 km is only 2 px. So a click within 10 screen pixels of a place
+// also counts, but only when no other place in the list is closer. Without
+// that condition, a click on the far end of the English Channel would pass
+// for the Dover Strait, and one on the Tigris for the Euphrates.
+// -----------------------------------------------------------
+const SLACK_PX = 10;
+
+function hitsOnScreen(item, all, lat, lng, kmPerPx) {
+  return distanceToPlace(item, lat, lng) <= SLACK_PX * kmPerPx && nearestPlace(all, lat, lng) === item;
 }
 
 // -----------------------------------------------------------

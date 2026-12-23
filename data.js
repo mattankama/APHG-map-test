@@ -202,6 +202,8 @@ const COUNTRY_PARTS = {
 //   type: "area"   — in or near its real shape: `outline`, a list of rings of
 //                    [lat, lng]. Almost all come from outlines.js.
 //   type: "ocean"  — like area but requires clicking on water
+//   type: "path"   — along a line, `points` as [lat, lng], to within `tolerance` km.
+//                    `branches`: more such lines that are drawn and count as well
 //   bounds: { latMin, latMax, lngMin, lngMax }, a box that an area accepts too
 // -----------------------------------------------------------
 const POINT_QUIZZES = {
@@ -320,8 +322,9 @@ const POINT_QUIZZES = {
     },
     {
       name: "Amazon", type: "path", tolerance: 250,
-      // Marañón/Peru -> Manaus -> Atlantic mouth at Marajó
-      points: COURSES["Amazon"]
+      // Apurímac and Ucayali, in the Andes of Peru -> Manaus -> Atlantic mouth at Marajó
+      points: COURSES["Amazon"],
+      branches: [COURSES["Marañón"]]
     },
     {
       name: "Yangtze", type: "path", tolerance: 200,
@@ -538,6 +541,15 @@ const WORLD_REGIONS = {
     "India", "Pakistan", "Bangladesh", "Sri Lanka", "Nepal", "Bhutan",
     "Afghanistan", "Maldives"
   ],
+  // The 10 countries of UNISS (United Nations Integrated Strategy for the
+  // Sahel), plus Sudan and Eritrea. UNISS leaves those two out, but the Sahel
+  // runs through them to the Red Sea, as it does in the deserts quiz.
+  // Listed before Sub-Saharan Africa so that the home map shows it in its own
+  // color: all of these but Sudan are in both.
+  "Sahel Africa": [
+    "Burkina Faso", "Cameroon", "Chad", "Eritrea", "Gambia", "Guinea", "Mali",
+    "Mauritania", "Niger", "Nigeria", "Senegal", "Sudan"
+  ],
   // UN M49: all African countries NOT in Northern Africa
   // Northern Africa = Algeria, Egypt, Libya, Morocco, Tunisia, Sudan, Western Sahara
   // Sub-Saharan = everything else
@@ -551,11 +563,6 @@ const WORLD_REGIONS = {
     "Somalia", "South Africa", "South Sudan", "Tanzania", "Togo",
     "Uganda", "Zambia", "Zimbabwe", "Cabo Verde", "Comoros", "Mauritius",
     "São Tomé and Príncipe", "Seychelles"
-  ],
-  // UNISS (United Nations Integrated Strategy for the Sahel) - 10 countries
-  "Sahel Africa": [
-    "Burkina Faso", "Cameroon", "Chad", "Gambia", "Guinea", "Mali",
-    "Mauritania", "Niger", "Nigeria", "Senegal"
   ],
   // Strict linguistic definition: countries where Romance languages
   // (Spanish, Portuguese, French) are the primary language.
@@ -590,19 +597,20 @@ const WORLD_REGIONS = {
     "Ireland", "Greece", "Andorra", "Liechtenstein", "Malta", "Monaco",
     "San Marino", "Vatican City"
   ],
-  // Former Eastern Bloc plus the Balkans and Baltics. Overlaps Former USSR
-  // by design: the quiz accepts any one member, and both labels are correct
-  // for Ukraine, Belarus and the Baltic states.
-  "Eastern Europe": [
-    "Poland", "Czechia", "Slovakia", "Hungary", "Romania", "Bulgaria",
-    "Serbia", "Croatia", "Bosnia and Herz.", "Slovenia", "Montenegro",
-    "North Macedonia", "Albania", "Moldova", "Ukraine", "Belarus",
-    "Estonia", "Latvia", "Lithuania", "Kosovo"
-  ],
   "Former USSR": [
     "Russia", "Ukraine", "Belarus", "Kazakhstan", "Uzbekistan", "Turkmenistan",
     "Tajikistan", "Kyrgyzstan", "Georgia", "Armenia", "Azerbaijan", "Moldova",
     "Lithuania", "Latvia", "Estonia"
+  ],
+  // Former Eastern Bloc plus the Balkans and Baltics. Overlaps Former USSR
+  // by design: the quiz accepts any one member, and both labels are correct
+  // for Ukraine, Belarus and the Baltic states. Russia is in both because the
+  // user chose that, and UN M49 has it in Eastern Europe too.
+  "Eastern Europe": [
+    "Poland", "Czechia", "Slovakia", "Hungary", "Romania", "Bulgaria",
+    "Serbia", "Croatia", "Bosnia and Herz.", "Slovenia", "Montenegro",
+    "North Macedonia", "Albania", "Moldova", "Ukraine", "Belarus",
+    "Estonia", "Latvia", "Lithuania", "Kosovo", "Russia"
   ],
   "Oceania": [
     "Australia", "New Zealand", "Papua New Guinea", "Fiji", "Solomon Is.",
@@ -629,7 +637,7 @@ const REGION_LOOKS = {
   "South East Asia": { color: "gold", at: [114, 3] },
   "South Asia": { color: "rose", at: [81, 18] },
   "Sub-Saharan Africa": { color: "brown", at: [22, -5] },
-  "Sahel Africa": { color: "brown", at: [4, 15] },
+  "Sahel Africa": { color: "gold", at: [4, 15] },
   "Latin America": { color: "gold", at: [-58, -11] },
   "Anglo-America": { color: "sage", at: [-101, 48] },
   "Central America": { color: "violet", at: [-106, 8] },
@@ -1049,10 +1057,20 @@ const CHOKEPOINTS = [
   {
     name: "Northwest Passage", type: "path", tolerance: 300,
     note: "Arctic route; increasing importance",
-    // Baffin Bay -> Lancaster Sound -> Amundsen's route -> Beaufort Sea
-    points: [[74.00, -75.00], [74.20, -85.00], [74.30, -95.00], [71.50, -96.50],
-    [69.00, -98.50], [68.60, -105.00], [68.30, -112.00], [69.30, -118.00],
-    [70.50, -127.00], [71.00, -140.00]]
+    // Davis Strait -> Baffin Bay -> Lancaster Sound -> Peel Sound -> Franklin Strait ->
+    // Victoria Strait -> Queen Maud Gulf -> Dease Strait -> Coronation Gulf -> Dolphin and
+    // Union Strait -> Amundsen Gulf -> Beaufort Sea -> Point Barrow. In mid-channel, clear
+    // of the islands as the map draws them.
+    points: [[65.50, -58.00], [70.00, -63.00], [73.50, -72.00], [74.10, -80.00], [74.10, -90.00],
+    [74.30, -95.50], [74.10, -96.00], [73.55, -96.40], [71.95, -95.90], [71.30, -97.40], [69.55, -99.90],
+    [69.10, -101.10], [68.60, -101.10], [68.30, -101.90], [68.30, -102.50], [68.70, -104.80], [69.05, -106.00],
+    [69.05, -106.60], [68.70, -108.50], [68.35, -109.70], [68.10, -112.70], [68.30, -113.40], [68.95, -114.40],
+    [69.30, -117.50], [70.10, -119.50], [70.50, -121.30], [70.50, -123.00], [71.10, -126.30], [71.00, -129.00],
+    [71.00, -140.00], [71.40, -150.00], [71.60, -156.50]],
+    // The Parry Channel, straight on: Barrow Strait -> Viscount Melville Sound ->
+    // M'Clure Strait. https://www.thecanadianencyclopedia.ca/article/parry-channel
+    branches: [[[74.30, -95.50], [74.30, -116.90], [74.80, -121.30], [74.80, -126.00], [72.50, -133.00],
+    [71.00, -140.00]]]
   },
   {
     name: "Panama Canal", type: "path", tolerance: 110,

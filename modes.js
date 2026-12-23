@@ -40,7 +40,7 @@ const AREAS_LEGEND = [{ name: "Correct", color: "map-correct-area" }, { name: "M
 // ------------------------------------------------------------
 // Wording. sentence() is in judge.js, whose hints need it too.
 // ------------------------------------------------------------
-function lowerFirst(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+function lowerFirst(s) { return s === "Mediterranean" ? s : s.charAt(0).toLowerCase() + s.slice(1); }
 function upperFirst(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 const listOf = (names) => [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ");
 
@@ -68,8 +68,7 @@ const theRegion = (name) => REGION_NAMES[name] || name;
 const FARMING = new Set(["Plantation", "Mixed crop and livestock", "Dairy", "Grain", "Mediterranean"]);
 function theZone(zone) {
   if (quiz.cat.dataKey === "climate") return `the ${lowerFirst(zone.name)} zone`;
-  const name = zone.name === "Mediterranean" ? zone.name : lowerFirst(zone.name);
-  return FARMING.has(zone.name) ? `${name} farming` : name;
+  return lowerFirst(zone.name) + (FARMING.has(zone.name) ? " farming" : "");
 }
 
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
@@ -111,8 +110,8 @@ const spotOf = (feature) => COUNTRY_SPOTS[feature.properties.name] || MapView.ce
 const lookOf = (feature) => (COUNTRY_SPOTS[feature.properties.name] ? { points: [spotOf(feature)] } : { features: [feature] });
 
 // A ring around each of these countries that is too small to see
-const ringsFor = (names) => names.map((name) => countryFeatures.get(name)[0]).filter(MapView.isTiny)
-  .map((feature) => ({ at: spotOf(feature), r: $("stage").clientWidth < 600 ? 3.5 : 5, cls: "tiny", feature }));
+const ringOn = (feature) => ({ at: spotOf(feature), r: $("stage").clientWidth < 600 ? 3.5 : 5, cls: "tiny", feature });
+const ringsFor = (names) => names.map((name) => countryFeatures.get(name)[0]).filter(MapView.isTiny).map(ringOn);
 
 const paintCountries = (names, value) => names.flatMap((n) => countryFeatures.get(n).map((f) => [f, value]));
 const paintStates = (names, value) => names.map((n) => [stateFeatures.get(n), value]);
@@ -124,7 +123,7 @@ const flip = (points) => points.map(([lat, lng]) => [lng, lat]);
 
 function linesOf(item) {
   const steps = (from, to) => d3.range(from, to + 1, 3);
-  if (item.type === "path") return [flip(item.points)];
+  if (item.type === "path") return [item.points, ...(item.branches || [])].map(flip);
   if (item.type === "hline") return [steps(-180, 180).map((lng) => [lng, item.lat])];
   if (item.type === "vline") {
     // The Date Line is both edges of the map.
@@ -141,8 +140,6 @@ function anchorOf(item) {
   if (item.type === "vline") return [item.lng === 180 ? -179.99 : item.lng, -35];
   return [item.lng, item.lat];
 }
-
-const isReference = (item) => item.type === "hline" || item.type === "vline";
 
 // ------------------------------------------------------------
 // Drawing an answer, in the `quiz` that's being played
@@ -181,17 +178,37 @@ function markIfTiny(feature, cls) {
   if (MapView.wholeSize(feature) < 12) quiz.now.dots.push({ at: spotOf(feature), r: 5, cls });
 }
 
-function labelArea(feature, name) {
-  const tiny = MapView.wholeSize(feature) < 12;
-  return addLabel(spotOf(feature), name, tiny ? { gap: 16 } : { centered: true });
+// Paints a desert in its real shape and names it. Also for good, and more strongly for
+// the moment.
+function showDesert(item, ok) {
+  const areas = desertAreasOf(item);
+  quiz.shown.zones.push({ areas, color: color(ok ? "map-correct-area" : "map-wrong-area"), border: true });
+  quiz.now.zones.push({ areas, color: color(ok ? "map-correct" : "map-target"), outline: !ok });
+  return addLabel(anchorOf(item), placeName(item), { around: { areas } });
 }
 
-// Highlights the country or state a multiple-choice question is about
+function labelArea(feature, name) {
+  const gap = MapView.wholeSize(feature) < 12 ? 16 : 0; // room for the dot
+  return addLabel(spotOf(feature), name, COUNTRY_SPOTS[feature.properties.name] ? { gap } : { gap, around: { features: [feature] } });
+}
+
+// After a multiple-choice question. The others with the same answer have the same color
+// for good, so for the moment this one keeps its outline.
+function showAnswerColor(features, name) {
+  quiz.now = nothing();
+  for (const f of features) quiz.shown.fills.set(f, color(name));
+  quiz.now.fills.push(...features.map((f) => [f, color(name), true]));
+}
+
+// Highlights the country or state a multiple-choice question is about. The outline tells it
+// from those already answered: corn has the same gold.
 function askAbout(features) {
-  quiz.now.fills.push(...features.map((f) => [f, color("map-target")]));
+  quiz.now.fills.push(...features.map((f) => [f, color("map-target"), true]));
   markIfTiny(features[0], "target");
-  const isSmall = MapView.wholeSize(features[0]) < 22;
-  MapView.show({ view: isSmall ? { look: lookOf(features[0]), zoomLimit: 3.5 } : startView() });
+  // A function, because on a phone that's turned upright more of them are small. The map can
+  // still call it when the quiz is over.
+  const closer = { look: lookOf(features[0]), zoomLimit: 3.5 }, start = startView();
+  MapView.show({ view: () => (MapView.wholeSize(features[0]) < 22 ? closer : start) });
 }
 
 function showZone(zone, outline) {
@@ -217,6 +234,7 @@ function cropOf(state) {
 
 // What it is a top state for, as keys of US_CROPS
 const cropsOf = (state) => Object.keys(US_CROPS).filter((id) => state in US_CROPS[id].states);
+const cropNames = (state) => cropsOf(state).map((id) => US_CROPS[id].name);
 
 function cropFills() {
   return CROP_LEVELS.flatMap((l) => paintStates([...stateFeatures.keys()].filter((s) => cropOf(s) === l.crop), color(l.color)));
@@ -232,11 +250,11 @@ const nameAt = (cat, at, text, extra) => ({ at, text, cls: cat.water ? "water" :
 const goldLines = (items) => items.flatMap(linesOf)
   .map((path) => ({ path, color: color("map-target"), casing: color("ink"), width: 2 }));
 
-// The deserts as areas to paint, made once because MapView keeps what it draws
-// by area. Edges get points along them, or smoothing would cut the corners.
-let desertAreas = null;
-function desertZones() {
-  desertAreas = desertAreas || POINT_QUIZZES.deserts.map(({ name, outline }) => {
+// A desert as areas to paint, made once because MapView keeps what it draws by
+// area. Edges get points along them, or smoothing would cut the corners.
+const desertAreas = new Map();
+function desertAreasOf({ name, outline }) {
+  if (!desertAreas.has(name)) {
     const rings = outline.map(flip).map((ring) => {
       const points = d3.pairs([...ring, ring[0]]).flatMap(([a, b]) => {
         const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5);
@@ -244,10 +262,14 @@ function desertZones() {
       });
       return [...points, points[0]];
     });
-    return { areas: [{ rings }], isDesert: name !== "Sahel" && name !== "Siberia" };
-  });
-  return desertAreas.map(({ areas, isDesert }) => ({ areas, color: color(isDesert ? "map-target" : "region-sage") }));
+    desertAreas.set(name, [{ rings }]);
+  }
+  return desertAreas.get(name);
 }
+
+const desertZones = () => POINT_QUIZZES.deserts.map((item) => ({
+  areas: desertAreasOf(item), color: color(item.name === "Sahel" || item.name === "Siberia" ? "region-sage" : "map-target"),
+}));
 
 // Every country in a region, in its region's color, darker if it's in two
 function regionFills() {
@@ -266,9 +288,12 @@ function regionFills() {
 // Every kind has these:
 //   next                what the button after an answer says
 //   items(cat, leftOut) the questions
-//   title(item)         its name in the list of misses
+//   title(item)         its name in the list of misses, with the right answer if the
+//                       name isn't the answer itself
 //   prompt(item)
-//   start()             optional: put things on the map for the whole quiz
+//   start()             optional: put things on the map for the whole quiz. Go by
+//                       quiz.all and not quiz.items, which in practice has only what
+//                       they missed: a map with nothing else on it gives that away.
 //   ask(item)           optional: draw the question, move the map
 //
 //   Clicking the map, where judgeClick() in judge.js says what is right:
@@ -283,6 +308,9 @@ function regionFills() {
 //                       some and then check, and answer(item) is a list. A choice
 //                       with `alone` can't be selected along with others.
 //
+//   noPractice          optional: its questions depend on each other, so the results
+//                       don't offer to practice only what was missed
+//
 //   show(item, answer)  draw the answer, and return any of the below. `answer` is
 //                       the verdict: { ok, picked }, with the click as `hit`.
 //     title, detail     what to say if they were wrong
@@ -293,7 +321,8 @@ function regionFills() {
 //     wide              show the whole map
 //
 //   The results map has everything in quiz.shown, and the labels of the misses:
-//   legend              what its colors mean, as swatches, or null
+//   legend              what its colors mean, as swatches, or null. A function of `cat`
+//                       if its quizzes differ. legendOf() gets it either way.
 //   results()           optional: change what's on it
 //   wideResults         optional: show all of it, even after only a few misses.
 //                       Otherwise it's zoomed in on those.
@@ -332,6 +361,13 @@ const MODES = {
     clicked: placeName,
     that: thePlace,
     show(item, { ok, hit }) {
+      if (!ok) markClick(hit);
+      if (quiz.cat.dataKey === "deserts") {
+        return {
+          label: showDesert(item, ok), detail: `The gold area is ${thePlace(item)}.`,
+          look: { points: item.outline.flatMap(flip) }, minSize: 26,
+        };
+      }
       const paths = linesOf(item), kind = isReference(item) ? "reference " : "";
       const mark = { cls: kind + (ok ? "correct" : "missed"), now: ok ? "" : `${kind}target` };
       quiz.shown.lines.push(...paths.map((path) => ({ path, ...mark })));
@@ -340,14 +376,13 @@ const MODES = {
       const label = addLabel(anchorOf(item), placeName(item), {
         cls: water ? "water strong" : "strong", gap: 16, onLine: item.type === "hline",
       });
-      if (!ok) markClick(hit);
       return {
         label,
         detail: `The gold ${paths.length ? "line" : "dot"} is ${thePlace(item)}.`,
-        look: kind ? null : { points: paths.length ? paths[0] : [anchorOf(item)] },
+        look: kind ? null : { points: paths.length ? paths.flat() : [anchorOf(item)] },
       };
     },
-    legend: MARKS_LEGEND,
+    legend: (cat) => (cat.dataKey === "deserts" ? AREAS_LEGEND : MARKS_LEGEND),
 
     count: (cat) => POINT_QUIZZES[cat.dataKey].length,
     overview(cat) {
@@ -388,16 +423,16 @@ const MODES = {
     clicked: (picked) => picked.name,
     that: (picked) => `the ${picked.name}`,
     show(item, { ok, hit }) {
-      const path = flip(item.points), mark = { cls: ok ? "correct" : "missed", now: ok ? "" : "target" };
+      const paths = linesOf(item), points = paths.flat(), mark = { cls: ok ? "correct" : "missed", now: ok ? "" : "target" };
       // The Panama Canal is a speck on the whole map, so the shortest get a dot too.
-      const tiny = MapView.wholeLength(path) < 16;
-      quiz.shown.lines.push({ path, ...mark });
+      const tiny = MapView.wholeLength(points) < 16;
+      quiz.shown.lines.push(...paths.map((path) => ({ path, ...mark })));
       if (tiny) quiz.shown.dots.push({ at: anchorOf(item), r: 5, ...mark });
       const label = addLabel(anchorOf(item), item.name, { cls: "water strong", gap: 18 });
       if (!ok) markClick(hit);
       return {
         label, detail: `The gold ${tiny ? "dot" : "line"} is the ${item.name}.`, note: item.note,
-        look: { points: path }, minSize: tiny ? 0 : 24,
+        look: { points }, minSize: tiny ? 0 : 24,
       };
     },
     legend: MARKS_LEGEND,
@@ -406,7 +441,7 @@ const MODES = {
     overview: (cat) => ({
       paint: {},
       marks: {
-        lines: CHOKEPOINTS.map((c) => ({ path: flip(c.points) })),
+        lines: CHOKEPOINTS.flatMap(linesOf).map((path) => ({ path })),
         labels: CHOKEPOINTS.map((c) => nameAt(cat, anchorOf(c), c.name, { gap: 14 })),
       },
     }),
@@ -420,7 +455,7 @@ const MODES = {
     title: (item) => item.name,
     prompt: (item) => `Click ${item.name}`,
     start() {
-      quiz.shown.dots = quiz.items.map((item) => ({ at: [item.lng, item.lat], r: 6, cls: "", item }));
+      quiz.shown.dots = quiz.all.map((item) => ({ at: [item.lng, item.lat], r: 6, cls: "", item }));
     },
     clicked: (picked) => picked.name,
     show(item, { ok, picked }) {
@@ -498,6 +533,8 @@ const MODES = {
     items: () => shuffle([...stateFeatures.keys()].map((name) => ({ name }))),
     title: (item) => item.name,
     prompt: (item) => `Click ${item.name}`,
+    // The only one that is just a few pixels wide on the whole map
+    start() { quiz.shown.dots = [ringOn(stateFeatures.get("District of Columbia"))]; },
     clicked: (picked) => picked,
     show(item, { ok, picked, hit }) {
       const feature = stateFeatures.get(item.name);
@@ -563,15 +600,14 @@ const MODES = {
   hdi: {
     next: "Next country",
     items: (cat, leftOut) => shuffle(countriesAsked(cat, leftOut).map((name) => ({ name, tier: levelOf(name).tier }))),
-    title: (item) => countryName(item.name),
+    title: (item) => `${countryName(item.name)} (${lowerFirst(levelOf(item.name).name)})`,
     prompt: (item) => `What is the HDI level of ${countryName(item.name)}?`,
     ask: (item) => askAbout(countryFeatures.get(item.name)),
     choices: () => HDI_LEVELS.map((l) => ({ value: l.tier, name: l.name })),
     answer: (item) => item.tier,
     show(item) {
       const level = HDI_LEVELS.find((l) => l.tier === item.tier), features = countryFeatures.get(item.name);
-      for (const f of features) quiz.shown.fills.set(f, color(level.color));
-      quiz.now = nothing();
+      showAnswerColor(features, level.color);
       markIfTiny(features[0], "target");
       const name = countryName(item.name);
       return { label: labelArea(features[0], name), title: `Not quite. ${name} is ${lowerFirst(level.name)}.` };
@@ -659,7 +695,7 @@ const MODES = {
 
   // US crops: find every top state, one crop at a time
   crop: {
-    next: "Next state",
+    next: "Next state", noPractice: true,
     items: () => shuffle(Object.values(US_CROPS))
       .flatMap((crop) => Object.keys(crop.states).map(() => ({ crop, state: null }))),
     title: (item) => `${item.state} (${item.crop.name})`,
@@ -711,7 +747,7 @@ const MODES = {
       const others = shuffle(all.filter((s) => !cropOf(s) && !NOT_ASKED_ABOUT_CROPS.includes(s)));
       return shuffle([...top, ...others.slice(0, OTHER_CROP_STATES)]).map((name) => ({ name }));
     },
-    title: (item) => item.name,
+    title: (item) => `${item.name} (${listOf(cropNames(item.name)) || "none of these"})`,
     prompt: (item) => `What is ${item.name} a top state for? Select all that apply.`,
     ask: (item) => askAbout([stateFeatures.get(item.name)]),
     choices: () => [...Object.entries(US_CROPS).map(([id, crop]) => ({ value: id, name: upperFirst(crop.name) })),
@@ -722,9 +758,8 @@ const MODES = {
     },
     show(item) {
       const feature = stateFeatures.get(item.name), level = CROP_LEVELS.find((l) => l.crop === cropOf(item.name));
-      quiz.now = nothing();
-      if (level) quiz.shown.fills.set(feature, color(level.color));
-      const crops = cropsOf(item.name).map((id) => US_CROPS[id].name);
+      showAnswerColor([feature], level ? level.color : "map-land");
+      const crops = cropNames(item.name);
       return {
         label: labelArea(feature, item.name),
         title: crops.length ? `Not quite. ${item.name} is a top state for ${listOf(crops)}.`
@@ -737,6 +772,11 @@ const MODES = {
 };
 
 const modeOf = (cat) => MODES[cat.type];
+
+function legendOf(cat) {
+  const { legend } = modeOf(cat);
+  return typeof legend === "function" ? legend(cat) : legend;
+}
 
 // ------------------------------------------------------------
 // Every quiz by id. A sub is its category with its own fields on top, and a

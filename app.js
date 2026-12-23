@@ -10,10 +10,29 @@
 
 const PAUSE_MS = 900;         // after a right answer
 const NOTE_PAUSE_MS = 2200;   // after a right answer with something to read
-const DOUBLE_CLICK_MS = 400;  // ignore clicks this soon after an answer
+const DOUBLE_CLICK_MS = 400;  // ignore clicks this soon after an answer or a new question
 const ZOOM_MS = 600;          // or while the map is zooming in for them, which can take longer
 
 const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------
+// What the browser remembers: best scores and the checkbox
+//
+// Reading or writing localStorage throws an error if the browser blocks site data, and
+// writing does if it's full. Then things are only kept until the page is closed.
+// ------------------------------------------------------------
+const store = (() => {
+  const unsaved = new Map();
+  const attempt = (f, otherwise) => { try { return f(); } catch { return otherwise; } };
+  return {
+    get: (key) => (unsaved.has(key) ? unsaved.get(key) : attempt(() => localStorage.getItem(key), null)),
+    set(key, value) {
+      unsaved.set(key, String(value));
+      attempt(() => { localStorage.setItem(key, value); unsaved.delete(key); });
+    },
+    keys: () => attempt(() => Object.keys(localStorage), []),
+  };
+})();
 
 // ------------------------------------------------------------
 // The checkbox for small countries
@@ -23,7 +42,7 @@ const $ = (id) => document.getElementById(id);
 // unchecks it. It has no effect on the other quizzes.
 // ------------------------------------------------------------
 const SMALL_KEY = "mapstudy_small_countries";
-let includeSmall = localStorage.getItem(SMALL_KEY) !== "no";
+let includeSmall = store.get(SMALL_KEY) !== "no";
 
 // The countries it leaves out of a quiz. Everything in MODES that lists countries
 // takes this.
@@ -40,15 +59,19 @@ let quiz = null;
 
 const nothing = () => ({ dots: [], lines: [], labels: [], fills: [], zones: [] });
 
-function newQuiz(cat) {
+// `all` is every item of the quiz, and `items` the ones it asks: all of them, or to
+// practice, only some.
+function newQuiz(cat, all, practice) {
   return {
     cat, mode: modeOf(cat), leftOut: leftOutOf(cat),
-    items: [], index: 0, correct: 0, missed: [], options: null,
-    phase: "asking", startedAt: Date.now(), answeredAt: 0, zoomedAt: 0, timer: null, viewBefore: null,
+    all, items: practice || all, isPractice: Boolean(practice), index: 0, correct: 0, missed: [], options: null,
+    phase: "asking", startedAt: Date.now(), askedAt: 0, answeredAt: 0, zoomedAt: 0, timer: null, viewBefore: null,
     shown: { dots: [], lines: [], fills: new Map(), zones: [] },
     now: nothing(),
   };
 }
+
+const titleOf = ({ cat, isPractice }) => (isPractice ? `Practice: ${cat.title}` : cat.title);
 
 function clearNow() {
   quiz.now = nothing();
@@ -73,6 +96,31 @@ function quizPicture() {
 }
 
 // ------------------------------------------------------------
+// Double-taps
+//
+// The second tap lands on whatever has taken the place of what the first one pressed:
+// Next where the choices were, or a quiz's name where Quit was. So when any control has just
+// appeared or moved, every button, link and label ignores clicks for a moment, even those
+// that stayed in place, such as Quit after a miss. pick() and onMapClick() have rules of
+// their own.
+// ------------------------------------------------------------
+let controlsMovedAt = -Infinity;
+const controlsMoved = () => { controlsMovedAt = performance.now(); };
+
+function ignoreDoubleTaps() {
+  // Keys press what has the focus, wherever that is, so they always count. The click
+  // itself doesn't tell: in Firefox, Enter on a link looks like the mouse.
+  let byKey = false;
+  document.addEventListener("keydown", () => { byKey = true; }, true);
+  document.addEventListener("pointerdown", () => { byKey = false; }, true);
+  document.addEventListener("click", (event) => {
+    if (byKey || event.timeStamp - controlsMovedAt >= DOUBLE_CLICK_MS || !event.target.closest("a, button, label")) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+}
+
+// ------------------------------------------------------------
 // Playing
 // ------------------------------------------------------------
 
@@ -80,14 +128,23 @@ function quizPicture() {
 const startView = () => (quiz.cat.continent ? { box: quiz.cat.view, cover: false, pad: 16 } : { whole: true });
 
 function startQuiz(cat) {
+  begin(cat, modeOf(cat).items(cat, leftOutOf(cat)));
+}
+
+// Asks again what was missed in the quiz that has just ended. That can be practice too.
+function practiceMissed() {
+  begin(quiz.cat, quiz.all, shuffle(quiz.missed.map((m) => m.item)));
+}
+
+function begin(cat, all, practice) {
   stopQuiz();
-  quiz = newQuiz(cat);
-  quiz.items = quiz.mode.items(cat, quiz.leftOut);
+  quiz = newQuiz(cat, all, practice);
+  $("dock").hidden = true; // the last quiz's is still there if they changed the address
   $("choices").hidden = !quiz.mode.choices;
   $("stage").classList.toggle("picking", Boolean(quiz.mode.picking));
-  showScreen("quiz", cat.title);
+  showScreen("quiz", titleOf(quiz));
   if (quiz.mode.start) quiz.mode.start();
-  MapView.show({ map: cat.map || "world", view: startView(), animate: false });
+  MapView.show({ map: cat.map || "world", insets: measureDock(), view: startView(), animate: false });
   ask();
 }
 
@@ -101,12 +158,14 @@ function stopQuiz() {
 function ask() {
   const item = quiz.items[quiz.index], { mode } = quiz;
   quiz.phase = "asking";
+  quiz.askedAt = Date.now();
   clearNow();
   $("stage").classList.remove("answered");
   $("prompt").textContent = mode.prompt(item);
   $("tally-position").textContent = `${quiz.index + 1} of ${quiz.items.length}`;
   showProgress(quiz.index);
 
+  if (!$("feedback").hidden) controlsMoved();
   $("feedback").hidden = true;
   $("dock").hidden = !mode.choices;
   if (mode.choices) {
@@ -126,24 +185,31 @@ function ask() {
       select([]);
     }
   }
-  MapView.show({ insets: measureDock() }); // first, because mode.ask() goes by the room there is
+  MapView.show({ insets: measureDock() }); // first, because the views below go by the room there is
+  // Even if the map hasn't moved: it may have been fitted above the feedback.
+  if (!mode.choices) MapView.restore(quiz.viewBefore || MapView.snapshot());
+  quiz.viewBefore = null;
   if (mode.ask) mode.ask(item);
   MapView.show(quizPicture());
 }
 
+// Nobody has read the question yet: this is the end of a double-click, or was meant
+// for the last one.
+const isTooSoon = () => Date.now() - quiz.askedAt < DOUBLE_CLICK_MS;
+
 function onMapClick(hit) {
-  if (!quiz) return;
+  if (!quiz || isTooSoon()) return;
   if (quiz.phase === "answered" && Date.now() - quiz.answeredAt > DOUBLE_CLICK_MS) {
     next();
   } else if (quiz.phase === "asking" && !quiz.mode.choices &&
     Date.now() - quiz.zoomedAt > ZOOM_MS && !MapView.isComingCloser()) {
-    const verdict = judgeClick(quiz, quiz.items[quiz.index], hit);
+    const verdict = judgeClick({ ...quiz, items: quiz.all }, quiz.items[quiz.index], hit);
     if (!verdict) return; // past the edge of the globe
     if (!verdict.hint) return answer({ ...verdict, hit });
     hint(verdict.hint);
     if (verdict.closer) {
       quiz.zoomedAt = Date.now();
-      quiz.viewBefore = quiz.viewBefore || MapView.snapshot(); // next() goes back to it
+      quiz.viewBefore = quiz.viewBefore || MapView.snapshot(); // ask() goes back to it
       MapView.comeCloser(hit.x, hit.y);
     }
   }
@@ -153,7 +219,7 @@ const choiceButtons = () => [...$("choices").querySelectorAll(".choice")];
 
 // A choice was clicked, or its number pressed
 function pick(option) {
-  if (!quiz || quiz.phase !== "asking") return;
+  if (!quiz || quiz.phase !== "asking" || isTooSoon()) return;
   if (!quiz.mode.multi) return choose([option]);
   const { selected } = quiz;
   select(selected.includes(option) ? selected.filter((o) => o !== option)
@@ -229,8 +295,10 @@ function answer(verdict) {
     $("feedback-title").textContent = title;
     $("feedback-detail").textContent = detail;
     $("feedback-detail").hidden = !detail;
+    $("feedback-chose").textContent = chose ? sentence(`You chose ${chose}`) : "";
     $("next").textContent = quiz.index + 1 < quiz.items.length ? mode.next : "See results";
     $("feedback").hidden = $("dock").hidden = false;
+    controlsMoved();
     MapView.show({ insets: measureDock() });
   }
 
@@ -244,7 +312,7 @@ function answer(verdict) {
 }
 
 // Moves the map only if the answer would otherwise be off screen, too small,
-// or too close to the wrong one to tell apart. next() moves it back.
+// or too close to the wrong one to tell apart. ask() moves it back.
 function lookAtAnswer({ look, wide, apart, minSize = 0 }, hit) {
   const before = MapView.snapshot();
   if (wide) {
@@ -263,8 +331,6 @@ function lookAtAnswer({ look, wide, apart, minSize = 0 }, hit) {
 function next() {
   if (!quiz || quiz.phase !== "answered") return;
   clearTimeout(quiz.timer);
-  if (quiz.viewBefore && !quiz.mode.choices) MapView.restore(quiz.viewBefore);
-  quiz.viewBefore = null;
   quiz.index++;
   if (quiz.index < quiz.items.length) ask();
   else finish();
@@ -285,6 +351,13 @@ function measureDock() {
   return { bottom: height };
 }
 
+// Turning a phone changes how much the dock covers. This runs before the map's own
+// ResizeObserver, which then fits the view into the room that's left.
+function onResize() {
+  if (!quiz || quiz.phase === "done") return;
+  MapView.show({ insets: measureDock() });
+}
+
 let hintTimer = null;
 function hint(text) {
   clearTimeout(hintTimer);
@@ -297,20 +370,24 @@ function hint(text) {
 // Results
 // ------------------------------------------------------------
 function finish() {
-  const { cat, mode, correct, items, missed } = quiz;
+  const { cat, mode, correct, items, missed, isPractice } = quiz;
   // 199 of 200 is not 100%.
   const pct = correct === items.length ? 100 : Math.min(99, Math.round((correct / items.length) * 100));
   const before = bestScore(scoreId(cat.id));
-  saveBest(scoreId(cat.id), pct);
+  if (!isPractice) saveBest(scoreId(cat.id), pct);
 
   quiz.phase = "done";
   clearNow();
 
-  $("results-quiz").textContent = cat.title;
+  $("results-quiz").textContent = titleOf(quiz);
   $("results-score").textContent = `${correct} of ${items.length}`;
   $("results-accuracy").textContent = `${pct}%`;
   $("results-time").textContent = formatTime(Math.round((Date.now() - quiz.startedAt) / 1000));
   $("results-best").textContent = before !== null && pct > before ? `${pct}%, up from ${before}%` : `${Math.max(pct, before || 0)}%`;
+  $("results-best").parentElement.hidden = isPractice;
+  $("again").textContent = isPractice ? "Take the whole quiz" : "Try again";
+  $("practice").textContent = `Practice the ${missed.length === 1 ? "one" : missed.length} you missed`;
+  $("practice").hidden = !missed.length || Boolean(mode.noPractice);
   $("missed").hidden = !missed.length;
   $("missed-list").replaceChildren(...missed.map(({ title, instead }) => {
     const row = el("li");
@@ -324,8 +401,8 @@ function finish() {
 
   $("stage").classList.remove("picking", "answered");
   $("dock").hidden = true;
-  showScreen("results", cat.title);
-  showLegend(mode.legend);
+  showScreen("results", titleOf(quiz));
+  showLegend(legendOf(cat));
 
   const looks = missed.map((m) => m.look).filter(Boolean);
   const points = looks.flatMap((l) => l.points || []), features = looks.flatMap((l) => l.features || []);
@@ -498,7 +575,7 @@ function showMenu(cat) {
 
 function onSmallChange() {
   includeSmall = $("include-small").checked;
-  localStorage.setItem(SMALL_KEY, includeSmall ? "yes" : "no");
+  store.set(SMALL_KEY, includeSmall ? "yes" : "no");
   fillMenu(QUIZZES[location.hash.slice(1)]);
   MapView.show(overview(preview.cat)); // they may have moved the map: leave it where it is
 }
@@ -577,20 +654,20 @@ function scoreId(id) {
 }
 
 function bestScore(id) {
-  const value = localStorage.getItem(SCORE_KEY + id);
+  const value = store.get(SCORE_KEY + id);
   return value === null ? null : Number(value);
 }
 
 function saveBest(id, pct) {
   const best = bestScore(id);
-  if (best === null || pct > best) localStorage.setItem(SCORE_KEY + id, pct);
+  if (best === null || pct > best) store.set(SCORE_KEY + id, pct);
 }
 
 // Scores were once saved under a different prefix. Bring those along.
 function keepOldScores() {
-  for (const key of Object.keys(localStorage)) {
+  for (const key of store.keys()) {
     const [, prefix, id] = key.match(/^([a-z]+_best_)(\w+)$/) || [];
-    const pct = Number(localStorage.getItem(key));
+    const pct = Number(store.get(key));
     if (prefix && prefix !== SCORE_KEY && QUIZZES[id] && pct >= 0 && pct <= 100) saveBest(id, pct);
   }
 }
@@ -607,10 +684,11 @@ function showScreen(name, title) {
   const scroller = ONE_COLUMN.matches ? app : $("panel");
   if (app.dataset.screen === "home") homeScroll = scroller.scrollTop;
   app.dataset.screen = name;
+  if (changed) controlsMoved(); // not when the map has loaded: the home screen was already there
   for (const id of ["home", "menu", "results"]) $(id).hidden = id !== name;
   if (name !== "menu") $("key").hidden = true;
   showLegend(null);
-  MapView.show({ obstacles: () => [] });
+  MapView.show({ obstacles: () => boxesOf(["zoom"]) });
   document.title = title ? `${title} | APHG Map Test` : "APHG Map Test";
 
   setUpMap();
@@ -675,7 +753,11 @@ const OUTSIDE_THE_STATES = new Set([
 function onKey(event) {
   if (!quiz || event.metaKey || event.ctrlKey || event.altKey) return;
   const onControl = event.target.closest("button, a");
-  if ((event.key === " " || event.key === "Enter") && !onControl && quiz.phase === "answered") {
+  if (event.repeat) {
+    // Held down since before the feedback came up. Next has the focus now, and Enter
+    // would press it.
+    if (event.key === "Enter" && event.target === $("next")) event.preventDefault();
+  } else if ((event.key === " " || event.key === "Enter") && !onControl && quiz.phase === "answered") {
     event.preventDefault();
     next();
   } else if (/^[1-4]$/.test(event.key) && quiz.mode.choices && quiz.phase === "asking") {
@@ -713,12 +795,15 @@ async function init() {
   $("quit").addEventListener("click", () => { location.hash = quiz.cat.parent ? quiz.cat.parent.id : ""; });
   $("next").addEventListener("click", next);
   $("again").addEventListener("click", () => startQuiz(quiz.cat));
+  $("practice").addEventListener("click", practiceMissed);
   $("include-small").addEventListener("change", onSmallChange);
   $("zoom-in").addEventListener("click", () => MapView.zoomBy(1.8));
   $("zoom-out").addEventListener("click", () => MapView.zoomBy(1 / 1.8));
   $("zoom-all").addEventListener("click", () => MapView.show({ view: quiz ? { whole: true } : preview.view }));
+  ignoreDoubleTaps();
   document.addEventListener("keydown", onKey);
   window.addEventListener("hashchange", route);
+  window.addEventListener("resize", onResize);
   ONE_COLUMN.addEventListener("change", setUpMap);
   route();
 }
