@@ -1057,14 +1057,16 @@ const CHOKEPOINTS = [
   {
     name: "Northwest Passage", type: "path", tolerance: 300,
     note: "Arctic route; increasing importance",
-    // Davis Strait -> Baffin Bay -> Lancaster Sound -> Peel Sound -> Victoria Strait ->
-    // along the mainland -> Beaufort Sea -> Point Barrow
+    // Davis Strait -> Baffin Bay -> Lancaster Sound -> Peel Sound -> Franklin Strait ->
+    // Victoria Strait -> Queen Maud Gulf -> Dease Strait -> Coronation Gulf -> Dolphin and
+    // Union Strait -> Amundsen Gulf -> Beaufort Sea -> Point Barrow. In mid-channel, clear
+    // of the islands as the map draws them.
     points: [[65.50, -58.00], [70.00, -63.00], [73.50, -72.00], [74.10, -80.00], [74.10, -90.00],
-    [74.30, -95.50], [73.97, -95.50], [73.73, -95.73], [72.67, -95.73], [71.80, -96.60], [71.60, -97.33],
-    [71.60, -97.97], [71.27, -98.53], [71.27, -99.17], [69.40, -101.03], [69.37, -101.43], [68.97, -101.87],
-    [68.80, -102.77], [68.77, -105.47], [68.97, -105.87], [68.97, -107.57], [68.90, -108.40], [68.70, -108.97],
-    [68.60, -109.77], [68.43, -112.70], [68.43, -113.90], [68.83, -114.60], [69.03, -115.47], [69.07, -117.90],
-    [69.33, -118.80], [69.87, -121.60], [70.60, -128.00], [71.00, -140.00], [71.40, -150.00], [71.60, -156.50]],
+    [74.30, -95.50], [74.10, -96.00], [73.55, -96.40], [71.95, -95.90], [71.30, -97.40], [69.55, -99.90],
+    [69.10, -101.10], [68.60, -101.10], [68.30, -101.90], [68.30, -102.50], [68.70, -104.80], [69.05, -106.00],
+    [69.05, -106.60], [68.70, -108.50], [68.35, -109.70], [68.10, -112.70], [68.30, -113.40], [68.95, -114.40],
+    [69.30, -117.50], [70.10, -119.50], [70.50, -121.30], [70.50, -123.00], [71.10, -126.30], [71.00, -129.00],
+    [71.00, -140.00], [71.40, -150.00], [71.60, -156.50]],
     // The Parry Channel, straight on: Barrow Strait -> Viscount Melville Sound ->
     // M'Clure Strait. https://www.thecanadianencyclopedia.ca/article/parry-channel
     branches: [[[74.30, -95.50], [74.30, -116.90], [74.80, -121.30], [74.80, -126.00], [72.50, -133.00],

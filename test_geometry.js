@@ -307,6 +307,18 @@ strait('Northwest Passage','off Alaska',71.4,-150,ZOOMED_PX,true);
 strait('Northwest Passage','Hudson Bay',60,-85,WORLD_PX,false);
 strait('Northwest Passage','Bering Strait',65.77,-169.0,WORLD_PX,false);
 strait('Bering Strait','off Point Barrow',71.6,-156.5,WORLD_PX,false);
+// Its tolerance is wide, so check the line itself: down the middle of the real straits,
+// and not over Prince of Wales Island, whose southern tip it once crossed.
+const passage=(lat,lng)=>distanceToLines(cp('Northwest Passage'),lat,lng);
+for (const [where,lat,lng] of [['Peel Sound',73.1,-96.3],['Franklin Strait',71.6,-96.7],['Victoria Strait',69.5,-100.1],
+  ['Dease Strait',68.85,-107.5],['Coronation Gulf',68.1,-111.5],['Dolphin and Union Strait',69.05,-115],["M'Clure Strait",74.7,-119]])
+  check(`Northwest Passage runs through ${where}`,passage(lat,lng)<25,`${Math.round(passage(lat,lng))} km away`);
+for (const [where,lat,lng] of [['Prince of Wales Island, its southern tip',71.4,-98.3],['Somerset Island',73,-94],['Cape Bathurst',70.6,-128]])
+  check(`Northwest Passage stays clear of ${where}`,passage(lat,lng)>15,`${Math.round(passage(lat,lng))} km away`);
+// Drawn as one shape, so no branch may hang loose.
+for (const item of [...Object.values(POINT_QUIZZES).flat(),...CHOKEPOINTS].filter(i=>i.branches))
+  check(`${item.name}: its branches touch the main line`,
+    item.branches.every(b=>[b[0],b.at(-1)].some(end=>item.points.some(p=>String(p)===String(end)))));
 strait('Danish Straits','Oresund, Copenhagen',55.7,12.7,ZOOMED_PX,true);
 strait('Strait of Gibraltar','Tarifa',36.0,-5.6,ZOOMED_PX,true);
 

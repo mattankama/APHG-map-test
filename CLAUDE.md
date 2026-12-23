@@ -56,7 +56,7 @@ order by `index.html`:
 - `judge.js`: "is this click right?" for every kind of quiz. `judgeClick()` takes the
   quiz, the question and what the map says was clicked, and returns a verdict, a hint
   or nothing. The comment at the top explains them. No DOM and no map, so `test_geometry.js`
-  can run it. The only file besides `map.js` that uses `geometry.js`.
+  can run it. Measuring with `geometry.js` belongs here or in `map.js`.
 - `map.js`: `MapView`, the one map that all four screens share. A canvas for
   land and color, an SVG on top for dots, lines and labels. Knows nothing
   about quizzes. `modes.js` and `app.js` say what it shows with one call,
@@ -73,7 +73,9 @@ order by `index.html`:
   `test_geometry.js` can load it.
 - `app.js`: screens, quiz flow, best scores, the checkbox for small countries. The same
   for every kind of quiz: whatever differs belongs in `MODES`, not in a check of a
-  quiz's `type` or `id` here.
+  quiz's `type` or `id` here. Go through its `store` for anything the browser should
+  remember, never straight to localStorage, which throws an error if site data is
+  blocked. `store` then keeps things until the page is closed.
 - `style.css`: this app's styles, on top of `design-system/`.
 
 The address picks the screen: `#climate` is a menu, `#megacities` starts a
@@ -169,15 +171,15 @@ from script (another process does it later); late frames are the only sign.
 
 | type | question | right when |
 |---|---|---|
-| `point` | Click the Nile River | depends on the item, see below |
+| `point` | Click the Nile River | depends on the item, see "Quiz item geometry", or within 10 px if no other place in the quiz is nearer |
 | `waterway` | Click the Suez Canal | within `tolerance` km, or within 10 px if no other chokepoint is nearer |
-| `city` | Click Lagos, Nigeria | the dot nearest the click is that city |
+| `city` | Click Lagos, Nigeria | the dot nearest the click is that city. Where dots overlap, a wrong one isn't scored, see below |
 | `zone` | Click the arid zone | the zone occurs within 150 km of the click |
 | `zone-choice` | Which climate region is this? | multiple choice, wrong options from the same group first |
 | `crop` | Click a top corn state | any top state not found yet |
 | `crop-choice` | What is Iowa a top state for? | all of its crops are selected and nothing else |
-| `country`, `state` | Click Chad | that country or state |
-| `region` | Click any country in South Asia | any member |
+| `country`, `state` | Click Chad | that country or state, or its ring if it has one |
+| `region` | Click any country in South Asia | any member. For Oceania, its waters too |
 | `hdi` | What is the HDI level of Chad? | multiple choice |
 
 To add a type:
@@ -191,7 +193,18 @@ To add a type:
 
 The rules for clicks are in `judge.js`, one function for each type. A click that
 can't be an answer (open ocean in a country quiz, far from every dot in a city quiz)
-returns a `hint` and is not scored.
+returns a `hint` and is not scored. `onMapClick()` in `app.js` ignores clicks in the first
+400 ms of a question: they are the end of a double-click, or were meant for the last one.
+
+The 10 px are there because 150 km is only 2 px on a phone. Oceans and reference lines
+(`hline` and `vline`) don't get them, because they are easy to hit.
+
+A wrong click on a place is named after the nearest one it could count for, by
+`distanceToPlace()`, which is 0 inside an outline. If the question was a reference line,
+another one of those comes before an ocean. If it wasn't, none is ever named.
+
+Oceania's waters count because most of it is atolls too small to see. They leave out the
+seas between the islands of Southeast Asia. See `isInOceaniasWaters()`.
 
 The sea is painted past the curved edges of the globe. A click out there is ignored,
 except within 10 px of the edge, where it counts as the nearest place on it: the Date
@@ -199,15 +212,17 @@ Line runs along both edges. A ring or a city's dot that reaches out there can st
 clicked. `describe()` in `map.js` works this out as `offGlobe`, and `judgeClick()`
 ignores the click.
 
-### Countries too small to see
+### Too small to see, or too close together
 
 About 35 countries are under 1.2° across, some of them a fraction of a pixel.
 In the country quizzes each gets a ring (a dot with a `feature`, in `map.js`),
-which goes away once the map is close enough to show the country itself.
+which goes away once the map is close enough to show the country itself. In the US states
+quiz D.C. has one too, because it is only a few pixels wide.
 In `map.js`, `ringAt()` decides when a click means the ring and not the land under
-it, and `isCrowded()` whether it could mean several countries. They reach `judge.js`
-as `ring` and `crowded` on the click. A crowded one makes the map zoom in and ask
-again, without scoring it, unless it's right on the country asked for.
+it, and `isCrowded()` whether it could mean several countries or states. They reach
+`judge.js` as `ring` and `crowded` on the click. A crowded one makes the map zoom in and
+ask again, without scoring it, unless it's right on the country or state asked for.
+`dotsCrowded` does the same for cities whose dots overlap.
 
 ## Quiz item geometry
 
@@ -217,7 +232,7 @@ one that matches the feature's real shape:
 | type | answer accepted when | use for |
 |---|---|---|
 | `point` (default) | within `radius` km of `lat`/`lng` | compact features |
-| `path` | within `tolerance` km of any segment of `points`, or in `outline` if it has one | **rivers, mountain ranges** |
+| `path` | within `tolerance` km of any segment of `points` or `branches`, or in `outline` if it has one | **rivers, mountain ranges** |
 | `area` | in `outline` or within 150 km of it, or inside `bounds` if it has them | seas, lakes, deserts, broad regions |
 | `ocean` | the same, **and** on water | the 4 oceans |
 | `hline` / `vline` | within 8° lat / 10° lng | Equator, Tropics, Prime Meridian, Date Line |
@@ -230,6 +245,11 @@ Linear features must use `path`, not `point`. A river or long range is
 thousands of km long and every point along it is an equally correct
 answer — the Nile as a single 450 km circle rejected Cairo and Khartoum,
 and the 7,000 km Andes as one circle rejected everything outside Bolivia.
+
+`branches` is a list of more lines like `points`, which are drawn and count as well: the
+Marañón for the Amazon, and the Parry Channel for the Northwest Passage. Each starts or
+ends on the main line. The name goes beside the middle one of `points`, so after changing
+those, check on screen that it's still clear of every line.
 
 Real shapes, not rectangles or a few hand-placed points: see "Place outlines".
 
@@ -249,10 +269,10 @@ the Mediterranean, the Atlantic off Florida as the Pacific, and the upper Congo 
 miss. Use the place's real shape, for drawing and for scoring.
 
 `outlines.js` has them: `OUTLINES` (lists of rings) and `COURSES` (rivers, source to
-mouth), all `[lat, lng]`. `data.js` points to them, as in
-`outline: OUTLINES["Gobi"]`. `tools/trace_places.py` writes the file, and its
-docstring has the commands. **To add a place or fix one, change that script and run it
-again.** It needs nothing but Python.
+mouth, with the Marañón ending where it joins the Amazon), all `[lat, lng]`. `data.js`
+points to them, as in `outline: OUTLINES["Gobi"]`. `tools/trace_places.py` writes the
+file, and its docstring has the commands. **To add a place or fix one, change that script
+and run it again.** It needs nothing but Python.
 
 The source is Natural Earth 1:10m, which is public domain. It isn't always right, so
 check a new shape against real towns inside and outside it, and add those to
@@ -268,17 +288,21 @@ check a new shape against real towns inside and outside it, and add those to
 
 How scoring uses them:
 
-- `OUTLINE_SLACK_KM` (150) forgives a click just past an edge. When a click is near
-  two places, a wrong answer is named after the one it is in.
+- `OUTLINE_SLACK_KM` (150) forgives a click just past an edge.
 - Deserts also keep a rectangle, `bounds`, that counts. They fade out gradually, and
   maps disagree about where they end, so the quiz is lenient there on purpose. Don't
   add `bounds` to water, whose edges are real.
 - An ocean includes the seas that open onto it, but not the enclosed ones
   (Mediterranean, Black, Baltic, Red, Persian Gulf). A sea that atlases give to
   different oceans counts for both. The lists are at the top of the script.
+- Natural Earth has a Southern Ocean south of 60.5°S, but the quiz has four oceans. So
+  the Pacific, Atlantic and Indian Oceans go on to the pole, split at the meridians of
+  Cape Horn, Cape Agulhas and Tasmania, as the International Hydrographic Organization
+  does.
 - Mountain ranges are lines with a tolerance, which covers them to within about 1%.
   The Andes and the Atlas are wider in places, so they have an `outline` as well.
-- Chokepoints are short lines placed by hand.
+- Chokepoints are lines placed by hand. The Northwest Passage is the long one. Its points
+  keep to mid-channel, clear of the islands as the map draws them.
 
 ## Zone maps
 
@@ -318,6 +342,8 @@ a student would actually be graded against.
   Europe and Former USSR; Kashmir is claimed by India, Pakistan and
   China). The region quiz asks for any one member country, so overlap is
   harmless and usually more correct than forcing a single label.
+  Russia is in both Eastern Europe and Former USSR because the user chose that, so ask
+  before changing it.
   Where a term has a strict and a common reading, the app follows the
   reading an AP HuG teacher would mark right, and says so in a comment
   (e.g. Scandinavia includes Finland and Iceland).
