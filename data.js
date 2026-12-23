@@ -564,19 +564,9 @@ const WORLD_REGIONS = {
     "Uganda", "Zambia", "Zimbabwe", "Cabo Verde", "Comoros", "Mauritius",
     "São Tomé and Príncipe", "Seychelles"
   ],
-  // Strict linguistic definition: countries where Romance languages
-  // (Spanish, Portuguese, French) are the primary language.
-  // Excludes English-speaking Caribbean (Jamaica, Trinidad, Bahamas, Belize)
-  // and Dutch-speaking (Suriname), English-speaking (Guyana)
-  "Latin America": [
-    "Mexico", "Guatemala", "Honduras", "El Salvador", "Nicaragua", "Costa Rica",
-    "Panama", "Cuba", "Dominican Rep.", "Haiti", "Puerto Rico",
-    "Colombia", "Venezuela", "Ecuador", "Peru", "Bolivia", "Brazil", "Paraguay",
-    "Uruguay", "Argentina", "Chile"
-  ],
-  "Anglo-America": [
-    "United States", "Canada"
-  ],
+  // Central America and the Caribbean are listed before Latin America and
+  // Anglo-America so that the home map shows them in their own colors: every country
+  // in them is also in one of those two.
   // Geographic definition: the isthmus between Mexico and South America
   "Central America": [
     "Belize", "Guatemala", "Honduras", "El Salvador", "Nicaragua",
@@ -587,6 +577,26 @@ const WORLD_REGIONS = {
     "Trinidad and Tobago", "Bahamas", "Antigua and Barbuda", "Barbados",
     "Dominica", "Grenada", "Saint Kitts and Nevis", "Saint Lucia",
     "Saint Vincent and the Grenadines"
+  ],
+  // Strict linguistic definition: countries where Romance languages
+  // (Spanish, Portuguese, French) are the primary language. The English-speaking
+  // ones are in Anglo-America. Dutch-speaking Suriname is in neither.
+  "Latin America": [
+    "Mexico", "Guatemala", "Honduras", "El Salvador", "Nicaragua", "Costa Rica",
+    "Panama", "Cuba", "Dominican Rep.", "Haiti", "Puerto Rico",
+    "Colombia", "Venezuela", "Ecuador", "Peru", "Bolivia", "Brazil", "Paraguay",
+    "Uruguay", "Argentina", "Chile"
+  ],
+  // The linguistic counterpart of Latin America: every English-speaking country in the
+  // Americas, and not only the United States and Canada. The user chose that. The list
+  // is the one in Wikipedia's "Anglo-America": 14 countries, and of the territories only
+  // the Falklands, because COUNTRY_NAMES has no others. Puerto Rico mostly speaks
+  // Spanish, so it's in Latin America.
+  "Anglo-America": [
+    "United States", "Canada", "Belize", "Guyana", "Jamaica", "Bahamas",
+    "Trinidad and Tobago", "Barbados", "Antigua and Barbuda", "Dominica",
+    "Grenada", "Saint Kitts and Nevis", "Saint Lucia",
+    "Saint Vincent and the Grenadines", "Falkland Is."
   ],
   // The AP HuG development sense of "Western Europe": the industrialised,
   // pre-1989 non-communist west, so Greece belongs here rather than being
