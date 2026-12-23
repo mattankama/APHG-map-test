@@ -111,8 +111,8 @@ const spotOf = (feature) => COUNTRY_SPOTS[feature.properties.name] || MapView.ce
 const lookOf = (feature) => (COUNTRY_SPOTS[feature.properties.name] ? { points: [spotOf(feature)] } : { features: [feature] });
 
 // A ring around each of these countries that is too small to see
-const ringsFor = (names) => names.map((name) => countryFeatures.get(name)[0]).filter(MapView.isTiny)
-  .map((feature) => ({ at: spotOf(feature), r: $("stage").clientWidth < 600 ? 3.5 : 5, cls: "tiny", feature }));
+const ringOn = (feature) => ({ at: spotOf(feature), r: $("stage").clientWidth < 600 ? 3.5 : 5, cls: "tiny", feature });
+const ringsFor = (names) => names.map((name) => countryFeatures.get(name)[0]).filter(MapView.isTiny).map(ringOn);
 
 const paintCountries = (names, value) => names.flatMap((n) => countryFeatures.get(n).map((f) => [f, value]));
 const paintStates = (names, value) => names.map((n) => [stateFeatures.get(n), value]);
@@ -141,8 +141,6 @@ function anchorOf(item) {
   if (item.type === "vline") return [item.lng === 180 ? -179.99 : item.lng, -35];
   return [item.lng, item.lat];
 }
-
-const isReference = (item) => item.type === "hline" || item.type === "vline";
 
 // ------------------------------------------------------------
 // Drawing an answer, in the `quiz` that's being played
@@ -498,6 +496,8 @@ const MODES = {
     items: () => shuffle([...stateFeatures.keys()].map((name) => ({ name }))),
     title: (item) => item.name,
     prompt: (item) => `Click ${item.name}`,
+    // The only one that is just a few pixels wide on the whole map
+    start() { quiz.shown.dots = [ringOn(stateFeatures.get("District of Columbia"))]; },
     clicked: (picked) => picked,
     show(item, { ok, picked, hit }) {
       const feature = stateFeatures.get(item.name);

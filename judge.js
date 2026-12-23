@@ -39,6 +39,8 @@ function judgeClick(quiz, item, hit) {
   }
 }
 
+const tooClose = (things) => ({ hint: `Several ${things} are close together here. Pick one now.`, closer: true });
+
 // Some of the atlas's names end in a period already, such as "N. Mariana Is."
 const sentence = (s) => (s.endsWith(".") ? s : `${s}.`);
 
@@ -46,7 +48,10 @@ const sentence = (s) => (s.endsWith(".") ? s : `${s}.`);
 // Places, chokepoints and cities
 // ------------------------------------------------------------
 function judgePlace({ items }, item, hit) {
-  const covers = (i) => hitsPlace(i, hit.lat, hit.lng, !hit.feature);
+  const { lat, lng, kmPerPx } = hit;
+  // Oceans and lines are easy enough to hit without the extra room on the screen.
+  const covers = (i) => hitsPlace(i, lat, lng, !hit.feature) ||
+    (i.type !== "ocean" && !isReference(i) && hitsOnScreen(i, items, lat, lng, kmPerPx));
   if (covers(item)) return { ok: true, picked: item };
   // Near an edge a click can be close enough to two. Name the one it's in.
   const others = items.filter(covers);
@@ -57,13 +62,14 @@ function judgePlace({ items }, item, hit) {
 function judgeWaterway(item, hit) {
   const covers = (i) => hitsWaterway(i, CHOKEPOINTS, hit.lat, hit.lng, hit.kmPerPx);
   if (covers(item)) return { ok: true, picked: item };
-  const near = nearestWaterway(CHOKEPOINTS, hit.lat, hit.lng);
+  const near = nearestPlace(CHOKEPOINTS, hit.lat, hit.lng);
   return { ok: false, picked: covers(near) ? near : null };
 }
 
 // Each dot of a city quiz has its city as `item`.
-function judgeCity(item, { dot }) {
+function judgeCity(item, { dot, dotsCrowded }) {
   if (!dot) return { hint: "Click one of the dots." };
+  if (dot.item !== item && dotsCrowded) return tooClose("cities");
   return { ok: dot.item === item, picked: dot.item };
 }
 
@@ -86,15 +92,19 @@ function judgeCountry({ leftOut }, item, hit) {
   // A ring stands for its country, even inside another: Vatican City's is
   // bigger than Rome. So a click on it is right for Italy as well.
   if (countryOf(hit.feature) === item.name) return { ok: true, picked: item.name };
-  if (hit.crowded) return { hint: "Several countries are close together here. Pick one now.", closer: true };
+  if (hit.crowded) return tooClose("countries");
   const { name, hint } = chosenCountry(hit.ring || hit.near);
   if (hint) return { hint };
   if (leftOut.includes(name)) return { hint: sentence(`This quiz doesn't include ${countryName(name)}`) };
   return { ok: name === item.name, picked: name };
 }
 
+// D.C. has a ring, which is bigger than it is. So a click on the ring is right for the
+// state under it as well.
 function judgeState(item, hit) {
-  const { name, hint } = chosenState(hit.near);
+  if ([hit.feature, hit.ring].some((f) => f && f.properties.name === item.name)) return { ok: true, picked: item.name };
+  if (hit.crowded) return tooClose("states");
+  const { name, hint } = chosenState(hit.ring || hit.near);
   return hint ? { hint } : { ok: name === item.name, picked: name };
 }
 

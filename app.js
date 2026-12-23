@@ -10,10 +10,29 @@
 
 const PAUSE_MS = 900;         // after a right answer
 const NOTE_PAUSE_MS = 2200;   // after a right answer with something to read
-const DOUBLE_CLICK_MS = 400;  // ignore clicks this soon after an answer
+const DOUBLE_CLICK_MS = 400;  // ignore clicks this soon after an answer or a new question
 const ZOOM_MS = 600;          // or while the map is zooming in for them, which can take longer
 
 const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------
+// What the browser remembers: best scores and the checkbox
+//
+// Reading or writing localStorage throws an error if the browser blocks site data, and
+// writing does if it's full. Then things are only kept until the page is closed.
+// ------------------------------------------------------------
+const store = (() => {
+  const unsaved = new Map();
+  const attempt = (f, otherwise) => { try { return f(); } catch { return otherwise; } };
+  return {
+    get: (key) => (unsaved.has(key) ? unsaved.get(key) : attempt(() => localStorage.getItem(key), null)),
+    set(key, value) {
+      unsaved.set(key, String(value));
+      attempt(() => { localStorage.setItem(key, value); unsaved.delete(key); });
+    },
+    keys: () => attempt(() => Object.keys(localStorage), []),
+  };
+})();
 
 // ------------------------------------------------------------
 // The checkbox for small countries
@@ -23,7 +42,7 @@ const $ = (id) => document.getElementById(id);
 // unchecks it. It has no effect on the other quizzes.
 // ------------------------------------------------------------
 const SMALL_KEY = "mapstudy_small_countries";
-let includeSmall = localStorage.getItem(SMALL_KEY) !== "no";
+let includeSmall = store.get(SMALL_KEY) !== "no";
 
 // The countries it leaves out of a quiz. Everything in MODES that lists countries
 // takes this.
@@ -44,7 +63,7 @@ function newQuiz(cat) {
   return {
     cat, mode: modeOf(cat), leftOut: leftOutOf(cat),
     items: [], index: 0, correct: 0, missed: [], options: null,
-    phase: "asking", startedAt: Date.now(), answeredAt: 0, zoomedAt: 0, timer: null, viewBefore: null,
+    phase: "asking", startedAt: Date.now(), askedAt: 0, answeredAt: 0, zoomedAt: 0, timer: null, viewBefore: null,
     shown: { dots: [], lines: [], fills: new Map(), zones: [] },
     now: nothing(),
   };
@@ -101,6 +120,7 @@ function stopQuiz() {
 function ask() {
   const item = quiz.items[quiz.index], { mode } = quiz;
   quiz.phase = "asking";
+  quiz.askedAt = Date.now();
   clearNow();
   $("stage").classList.remove("answered");
   $("prompt").textContent = mode.prompt(item);
@@ -132,7 +152,9 @@ function ask() {
 }
 
 function onMapClick(hit) {
-  if (!quiz) return;
+  // Nobody has read the question yet: this is the end of a double-click, or was meant
+  // for the last one.
+  if (!quiz || Date.now() - quiz.askedAt < DOUBLE_CLICK_MS) return;
   if (quiz.phase === "answered" && Date.now() - quiz.answeredAt > DOUBLE_CLICK_MS) {
     next();
   } else if (quiz.phase === "asking" && !quiz.mode.choices &&
@@ -498,7 +520,7 @@ function showMenu(cat) {
 
 function onSmallChange() {
   includeSmall = $("include-small").checked;
-  localStorage.setItem(SMALL_KEY, includeSmall ? "yes" : "no");
+  store.set(SMALL_KEY, includeSmall ? "yes" : "no");
   fillMenu(QUIZZES[location.hash.slice(1)]);
   MapView.show(overview(preview.cat)); // they may have moved the map: leave it where it is
 }
@@ -577,20 +599,20 @@ function scoreId(id) {
 }
 
 function bestScore(id) {
-  const value = localStorage.getItem(SCORE_KEY + id);
+  const value = store.get(SCORE_KEY + id);
   return value === null ? null : Number(value);
 }
 
 function saveBest(id, pct) {
   const best = bestScore(id);
-  if (best === null || pct > best) localStorage.setItem(SCORE_KEY + id, pct);
+  if (best === null || pct > best) store.set(SCORE_KEY + id, pct);
 }
 
 // Scores were once saved under a different prefix. Bring those along.
 function keepOldScores() {
-  for (const key of Object.keys(localStorage)) {
+  for (const key of store.keys()) {
     const [, prefix, id] = key.match(/^([a-z]+_best_)(\w+)$/) || [];
-    const pct = Number(localStorage.getItem(key));
+    const pct = Number(store.get(key));
     if (prefix && prefix !== SCORE_KEY && QUIZZES[id] && pct >= 0 && pct <= 100) saveBest(id, pct);
   }
 }

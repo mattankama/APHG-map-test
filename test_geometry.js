@@ -268,7 +268,7 @@ eq('a click far from every dot picks nothing',nearestDot([[0,0],[100,0]],50,400,
 
 console.log('\n--- CHOKEPOINTS ---');
 const cp=(n)=>CHOKEPOINTS.find(c=>c.name===n);
-const WORLD_PX=28, ZOOMED_PX=3; // km per screen pixel: whole world, and zoomed in
+const WORLD_PX=28, ZOOMED_PX=3, PHONE_PX=90; // km per screen pixel: whole world, zoomed in, and whole world on a phone
 function strait(name,label,lat,lng,px,want){
   if(!cp(name)) return check(`${name} exists`,false);
   const got=hitsWaterway(cp(name),CHOKEPOINTS,lat,lng,px);
@@ -355,7 +355,7 @@ check('near misses are left out of Name the crop',['Ohio','Oregon'].every(s=>NOT
 
 console.log('\n--- CLICKS, AS EACH KIND OF QUIZ JUDGES THEM ---');
 // A click as MapView.describe() returns it: in open water, unless it says otherwise.
-const click=(o={})=>({x:0,y:0,lng:0,lat:0,feature:null,near:o.feature||null,ring:null,dot:null,crowded:false,offGlobe:false,kmPerPx:WORLD_PX,...o});
+const click=(o={})=>({x:0,y:0,lng:0,lat:0,feature:null,near:o.feature||null,ring:null,dot:null,crowded:false,dotsCrowded:false,offGlobe:false,kmPerPx:WORLD_PX,...o});
 const at=(lat,lng,o)=>click({lat,lng,...o});
 const land=(name,id)=>({id,properties:{name}});
 // What judgeClick() says, in words. Hints aren't scored, so they can't have an `ok`.
@@ -378,6 +378,16 @@ for (const items of [['Persian Gulf','Arabian Sea'],['Arabian Sea','Persian Gulf
 judged('Atlantic, off the Azores',lines,find('general','Atlantic Ocean'),at(38.5,-28),'right, Atlantic Ocean');
 judged('Atlantic, on the Azores',lines,find('general','Atlantic Ocean'),at(38.5,-28,{feature:land('Portugal','620')}),'wrong, nothing');
 
+// Up to 10 px beside a place is right as well, unless another one is closer
+const rivers={cat:{type:'point'},items:POINT_QUIZZES.rivers}, onPhone={kmPerPx:PHONE_PX};
+judged('Nile, 5 px beside it on a phone',rivers,find('rivers','Nile'),at(25,28.5,onPhone),'right, Nile');
+judged('Nile, as far from it in km on a laptop',rivers,find('rivers','Nile'),at(25,28.5),'wrong, nothing');
+judged('Nile, 15 px beside it on a phone',rivers,find('rivers','Nile'),at(25,19,onPhone),'wrong, nothing');
+judged('Lake Victoria, 5 px beside it on a phone',waters,water('Lake Victoria'),at(-1,37.5,onPhone),'right, Lake Victoria');
+judged('Euphrates, at Mosul on a phone',waters,water('Euphrates River'),at(36.34,43.13,onPhone),'wrong, Tigris River');
+judged('Mediterranean, at Ankara on a phone',waters,water('Mediterranean Sea'),at(39.93,32.86,onPhone),'wrong, Black Sea');
+judged('Atlantic, on Brazil on a phone',lines,find('general','Atlantic Ocean'),at(-12,-45,{...onPhone,feature:land('Brazil','076')}),'wrong, nothing');
+
 const straits={cat:{type:'waterway'},items:CHOKEPOINTS};
 judged('Suez Canal, at Ismailia',straits,cp('Suez Canal'),at(30.6,32.27),'right, Suez Canal');
 judged('Suez Canal, at Cairo, whole world',straits,cp('Suez Canal'),at(30.05,31.23),'right, Suez Canal');
@@ -388,6 +398,9 @@ const cities={cat:{type:'city'},items:CITY_QUIZZES.megacities}, [here,elsewhere]
 judged('a city, on its dot',cities,here,click({dot:{item:here}}),`right, ${here.name}`);
 judged('a city, on another dot',cities,here,click({dot:{item:elsewhere}}),`wrong, ${elsewhere.name}`);
 judged('a city, far from every dot',cities,here,click(),'hint: Click one of the dots.');
+judged('a city, on its dot under another',cities,here,click({dot:{item:here},dotsCrowded:true}),`right, ${here.name}`);
+judged('a city, on another dot over its own',cities,here,click({dot:{item:elsewhere},dotsCrowded:true}),
+  'hint: Several cities are close together here. Pick one now. (closer)');
 
 const world={cat:{type:'country'}}, noSmall={...world,leftOut:SMALL_COUNTRIES}, country=(name)=>({name});
 const italy=land('Italy','380'), vatican=land('Vatican','336'), malta=land('Malta','470'), guam=land('Guam','316');
@@ -415,6 +428,12 @@ judged('Utah, on Utah',states,country('Utah'),click({feature:land('Utah')}),'rig
 judged('Utah, on Nevada',states,country('Utah'),click({feature:land('Nevada')}),'wrong, Nevada');
 judged('Rhode Island, just beside it',states,country('Rhode Island'),click({near:land('Rhode Island')}),'right, Rhode Island');
 judged('Utah, off the coast',states,country('Utah'),click(),'hint: Click one of the states.');
+const dc=land('District of Columbia'), maryland=land('Maryland');
+judged('D.C., on its ring in Maryland',states,country('District of Columbia'),click({feature:maryland,ring:dc,crowded:true}),'right, District of Columbia');
+judged("Maryland, on D.C.'s ring in Maryland",states,country('Maryland'),click({feature:maryland,ring:dc,crowded:true}),'right, Maryland');
+judged("Virginia, on D.C.'s ring in Maryland",states,country('Virginia'),click({feature:maryland,ring:dc}),'wrong, District of Columbia');
+judged('D.C., on Maryland where it is crowded',states,country('District of Columbia'),click({feature:maryland,crowded:true}),
+  'hint: Several states are close together here. Pick one now. (closer)');
 
 const regions={cat:{type:'region'}}, region=(name)=>({name,members:WORLD_REGIONS[name]}), usa=land('United States of America','840');
 judged('South Asia, on India',regions,region('South Asia'),click({feature:land('India','356')}),'right, India');

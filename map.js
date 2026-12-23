@@ -32,6 +32,10 @@ const MapView = (() => {
   // for its ring to show.
   const CLICK_REACH = 9;
   const EDGE_REACH = 10;             // px: how far past the edge of the globe a click may be
+  const CLICK_SLIP = 4;              // px: moving less than this between press and release is still a click
+  // px: a click could mean either of two dots that are closer together than the first
+  // number, if it's almost as near to one as to the other, to within the second.
+  const DOTS_TOGETHER = 16, DOTS_ALIKE = 6;
   const TINY = 3.5;                  // base units, about 1.2 degrees: gets a ring
   const CLOSE_UP = 22;               // base units, about 8 degrees: comeCloser() shows this much each way
 
@@ -58,6 +62,8 @@ const MapView = (() => {
   let slow = (navigator.deviceMemory || 8) <= 4; // can't redraw every frame. Once on, it stays on.
   let lateFrames = 0;                // in this movement
   let flight = null;                 // { target, up } from moveTo() until it lands
+  let stopped = null;                // the flight that a press has just interrupted
+  let pressed = null;                // { flight, frame, t } while they hold the map: how it was before
   let job = null;                    // { steps, t, paint }: a drawing being made a step at a time
   // The canvas, and one under it on slow computers. `t` is the transform it was
   // drawn at, and `sea` a copy of it without the land.
@@ -1072,6 +1078,7 @@ const MapView = (() => {
     zoom.scaleExtent([wholeScale() * 0.9, wholeScale() * MAX_ZOOM]);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     svg.interrupt();
+    stopped = null;
     const target = frame();
     if (!animate || still || same(target, T)) return jump(target);
     flight = { target, up: false };
@@ -1258,6 +1265,15 @@ const MapView = (() => {
     return nearestDot(marked.dots.map((d) => T.apply(d.xy)), x, y, DOT_REACH);
   }
 
+  // Is there another dot on top of the one a click chooses, or nearly?
+  function areDotsCrowded(x, y) {
+    const near = marked.dots.map((d) => T.apply(d.xy)).map(([dx, dy]) => ({ dx, dy, distance: Math.hypot(dx - x, dy - y) }))
+      .filter((d) => d.distance <= DOT_REACH);
+    const first = d3.least(near, (d) => d.distance);
+    return near.some((d) => d !== first && d.distance - first.distance < DOTS_ALIKE &&
+      Math.hypot(d.dx - first.dx, d.dy - first.dy) < DOTS_TOGETHER);
+  }
+
   // Everything about a click that a quiz might go by, so that judging it needs no map:
   //   x, y      where it was, in px
   //   lng, lat  the place there, or at the edge of the globe if it was past that
@@ -1265,9 +1281,10 @@ const MapView = (() => {
   //             Line runs along both edges, so a click just past them has to count.
   //   feature   the country or state right under it, or null
   //   near      that, or else the closest one within reach, or null
-  //   ring      the tiny country whose ring it means, or null
+  //   ring      the tiny country, or D.C., whose ring it means, or null
   //   dot       the nearest dot within reach, as marks() was given it, or null
-  //   crowded   whether it could mean several countries
+  //   crowded   whether it could mean several countries or states
+  //   dotsCrowded  whether it could mean several dots
   //   kmPerPx   how many km a pixel is there
   function describe(event) {
     const [x, y] = d3.pointer(event, svg.node());
@@ -1281,6 +1298,7 @@ const MapView = (() => {
       ring: ring && ring.feature,
       dot: dot ? dot.given : null,
       crowded: isCrowded(x, y),
+      dotsCrowded: areDotsCrowded(x, y),
       kmPerPx: kmPerPx(lat, lng),
     };
   }
@@ -1322,12 +1340,14 @@ const MapView = (() => {
     }, { passive: false });
 
     zoom = d3.zoom()
+      .clickDistance(CLICK_SLIP)
       .filter((event) => interactive && !event.button && (event.type === "wheel" ? !coasting : !event.ctrlKey))
       .on("start", ({ sourceEvent }) => {
         moving = true;
         lateFrames = 0;
         if (!isTheirs(sourceEvent)) return;
-        flight = null;
+        if (/^(mousedown|touchstart)$/.test(sourceEvent.type)) pressed = { flight: flight || stopped, frame: lastFrame, t: T };
+        flight = stopped = null;
         // Stopping a flight asked for a drawing, which would hold up their drag.
         if (slow && !dirty && !same(T, sharp.t)) {
           cancelAnimationFrame(frameId);
@@ -1340,12 +1360,28 @@ const MapView = (() => {
         if (isTheirs(sourceEvent)) lastFrame = flight = null;
         onMove();
       })
-      .on("end", () => {
+      .on("end", ({ sourceEvent }) => {
         moving = false;
-        if (flight && flight.up) flight = null; // one that isn't up yet is about to start
+        if (flight && flight.up) { // one that isn't up yet is about to start
+          stopped = same(T, flight.target) ? null : flight;
+          flight = null;
+        }
+        if (sourceEvent && pressed) letGo();
         if (dirty || !same(T, sharp.t)) requestRender();
         arrangeLabels();
       });
+    // A click presses on the map too, which stops a flight and can move the map a pixel
+    // or two. Neither was meant, so the flight goes on, and the view is still ours.
+    const letGo = () => {
+      const { flight: before, frame, t } = pressed;
+      pressed = null;
+      if (T.k !== t.k || Math.hypot(T.x - t.x, T.y - t.y) >= CLICK_SLIP) return;
+      if (before) {
+        moveTo(frame || (() => before.target), true);
+        if (flight) flight.closer = before.closer;
+      }
+      lastFrame = frame;
+    };
     // Did they move the map themselves, since moveTo() last did?
     // Pressing on the map always counts: one made while the page was busy looks older.
     const isTheirs = (event) => Boolean(event) &&
