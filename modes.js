@@ -205,8 +205,10 @@ function showAnswerColor(features, name) {
 function askAbout(features) {
   quiz.now.fills.push(...features.map((f) => [f, color("map-target"), true]));
   markIfTiny(features[0], "target");
-  const isSmall = MapView.wholeSize(features[0]) < 22;
-  MapView.show({ view: isSmall ? { look: lookOf(features[0]), zoomLimit: 3.5 } : startView() });
+  // A function, because on a phone that's turned upright more of them are small. The map can
+  // still call it when the quiz is over.
+  const closer = { look: lookOf(features[0]), zoomLimit: 3.5 }, start = startView();
+  MapView.show({ view: () => (MapView.wholeSize(features[0]) < 22 ? closer : start) });
 }
 
 function showZone(zone, outline) {

@@ -1310,17 +1310,6 @@ const MapView = (() => {
     jumping = false;
   }
 
-  function fitWhole({ animate = true, right = 0, below = 0 } = {}) {
-    moveTo(() => fit(base.whole, { right, below }), animate);
-  }
-
-  // Fills the stage with [west, south, east, north].
-  function fitView(view, { animate = true, cover = true, pad = 0, right = 0, below = 0 } = {}) {
-    if (!view) return fitWhole({ animate, right, below });
-    const box = boxOf(view);
-    moveTo(() => fit(box, { cover, pad, right, below }), animate);
-  }
-
   // Box around any mix of [lng, lat] points, features and traced areas.
   function boxAround({ points = [], features = [], areas = [] }) {
     const boxes = [
@@ -1332,14 +1321,11 @@ const MapView = (() => {
                            d3.max(boxes, (b) => b[2]), d3.max(boxes, (b) => b[3])] : null;
   }
 
-  // Brings places into view, without zooming in so far that the surroundings
-  // stop being recognizable.
-  function frame(places, { animate = true, zoomLimit = 6 } = {}) {
-    const box = boxAround(places);
-    if (!box) return;
-    moveTo(() => fit(box, {
-      pad: Math.min(120, width / 6, height / 6), maxScale: wholeScale() * zoomLimit,
-    }), animate);
+  // Transform for a view, as show() takes it
+  function transformFor({ whole, box, look, zoomLimit = 6, cover = true, pad, right, below }) {
+    // Without zooming in so far that the surroundings stop being recognizable
+    if (look) return fit(boxAround(look), { pad: Math.min(120, width / 6, height / 6), maxScale: wholeScale() * zoomLimit });
+    return whole || !box ? fit(base.whole, { right, below }) : fit(boxOf(box), { cover, pad, right, below });
   }
 
   // Close enough to tell the countries around a click apart, on any screen
@@ -1687,6 +1673,8 @@ const MapView = (() => {
   //              on the whole map. If there are none the map stays where it is.
   //              `pad` is px to keep free all around, and `right` and `below` at
   //              those edges, on top of the insets.
+  //              Or a function that returns one of these, if it depends on the size of
+  //              the stage. It's called again when that changes.
   //   animate:   false to jump to the view
   // }
   //
@@ -1701,10 +1689,8 @@ const MapView = (() => {
     if (scene.obstacles) setObstacles(scene.obstacles);
     if (scene.paint) paint(scene.paint);
     if (scene.marks) marks(scene.marks);
-    if (!view) return;
-    if (view.whole) fitWhole({ ...view, animate });
-    else if (view.look) frame(view.look, { ...view, animate });
-    else fitView(view.box, { ...view, animate });
+    if (!view || (view.look && !boxAround(view.look))) return;
+    moveTo(() => transformFor(typeof view === "function" ? view() : view), animate);
   }
 
   // A still picture of the map for the home screen list.

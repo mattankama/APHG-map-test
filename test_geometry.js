@@ -654,6 +654,22 @@ none('a city quiz in practice still has every dot',idsOf(quizzes.filter(q=>q.typ
   modeOf(cat).start();
   return all.some(item=>!quiz.shown.dots.some(d=>d.item===item));
 })));
+
+// A country is shown closer if it's small on this screen. A phone can be turned during the
+// question, and the map can ask again after they have left the quiz.
+{
+  let shown, size=30;
+  const real={color};
+  Object.assign(globalThis,{ color:name=>name, startView:()=>quiz.cat&&{whole:true},
+    MapView:{ wholeSize:()=>size, centerOf:()=>[0,0], show(scene){ shown=scene; } } });
+  quiz={cat:QUIZZES.hdi,now:{fills:[],dots:[]}};
+  askAbout([land('Chad')]);
+  const viewAt=(px)=>{ size=px; return shown.view().whole?'whole map':'closer'; };
+  eq('a country that is large, then small on a turned phone',[viewAt(30),viewAt(15)].join(', '),'whole map, closer');
+  quiz=null;
+  eq('and once they have left the quiz',[viewAt(30),viewAt(15)].join(', '),'whole map, closer');
+  Object.assign(globalThis,{...real,startView:undefined,MapView:undefined});
+}
 quiz=null;
 
 const dotted=quizzes.filter(q=>['city','waterway'].includes(q.type)); // the others need the map
