@@ -26,6 +26,11 @@ chk('rivers','Mississippi','St. Louis',38.63,-90.2,true);
 chk('rivers','Mississippi','Denver (not the Miss.)',39.7,-105.0,false);
 chk('rivers','Amazon','Manaus',-3.13,-60.02,true);
 chk('rivers','Amazon','Iquitos',-3.75,-73.25,true);
+chk('rivers','Amazon','Pucallpa, on the Ucayali',-8.38,-74.55,true);
+chk('rivers','Amazon','Nevado Mismi, the source',-15.52,-71.69,true);
+chk('rivers','Amazon','Bagua, on the Maranon',-5.64,-78.53,true);
+chk('rivers','Amazon','Maranon headwaters',-10.1,-76.7,true);
+chk('rivers','Amazon','Lima (not the Amazon)',-12.05,-78.5,false);
 chk('rivers','Amazon','mouth at Marajo',-0.5,-50.0,true);
 chk('rivers','Danube','Vienna',48.21,16.37,true);
 chk('rivers','Danube','Budapest',47.5,19.04,true);
@@ -294,6 +299,14 @@ strait('Taiwan Strait','Strait of Malacca',2.9,101.0,WORLD_PX,false);
 strait('Panama Canal','Gatun Lake',9.2,-79.9,ZOOMED_PX,true);
 strait('Bering Strait','Diomede Islands',65.77,-169.0,ZOOMED_PX,true);
 strait('Northwest Passage','Lancaster Sound',74.2,-84.0,ZOOMED_PX,true);
+strait('Northwest Passage','Viscount Melville Sound',74.2,-108,ZOOMED_PX,true);
+strait('Northwest Passage',"M'Clure Strait",74.7,-119,ZOOMED_PX,true);
+strait('Northwest Passage','Queen Maud Gulf',68.4,-102,ZOOMED_PX,true);
+strait('Northwest Passage','Baffin Bay',72,-66,ZOOMED_PX,true);
+strait('Northwest Passage','off Alaska',71.4,-150,ZOOMED_PX,true);
+strait('Northwest Passage','Hudson Bay',60,-85,WORLD_PX,false);
+strait('Northwest Passage','Bering Strait',65.77,-169.0,WORLD_PX,false);
+strait('Bering Strait','off Point Barrow',71.6,-156.5,WORLD_PX,false);
 strait('Danish Straits','Oresund, Copenhagen',55.7,12.7,ZOOMED_PX,true);
 strait('Strait of Gibraltar','Tarifa',36.0,-5.6,ZOOMED_PX,true);
 
@@ -375,6 +388,14 @@ judged('Euphrates, in the Pacific',waters,water('Euphrates River'),at(-30,-130),
 // Off Muscat, in the Arabian Sea and close enough to the Persian Gulf
 for (const items of [['Persian Gulf','Arabian Sea'],['Arabian Sea','Persian Gulf']].map(l=>l.map(water)))
   judged(`Red Sea, off Muscat, ${items[0].name} first`,{...waters,items},water('Red Sea'),at(25,57.5),'wrong, Arabian Sea');
+judged('Equator, on the Tropic of Cancer at sea',lines,find('general','Equator'),at(23.44,-45),'wrong, Tropic of Cancer');
+judged('Equator, far from every line',lines,find('general','Equator'),at(45,-40),'wrong, Atlantic Ocean');
+judged('Indian Ocean, on the Tropic of Cancer in the Red Sea',lines,find('general','Indian Ocean'),at(22,38),'wrong, nothing');
+judged('Indian Ocean, in the Atlantic',lines,find('general','Indian Ocean'),at(35,-40),'wrong, Atlantic Ocean');
+// The quiz has four oceans, so these three go on to Antarctica.
+for (const [name,lat,lng] of [['Pacific Ocean',-64,-140],['Pacific Ocean',-64,170],['Atlantic Ocean',-63,-20],['Indian Ocean',-64,80]])
+  for (const ocean of ['Pacific Ocean','Atlantic Ocean','Indian Ocean'])
+    judged(`${ocean}, at ${-lat} S ${lng}`,lines,find('general',ocean),at(lat,lng),ocean===name?`right, ${name}`:`wrong, ${name}`);
 judged('Atlantic, off the Azores',lines,find('general','Atlantic Ocean'),at(38.5,-28),'right, Atlantic Ocean');
 judged('Atlantic, on the Azores',lines,find('general','Atlantic Ocean'),at(38.5,-28,{feature:land('Portugal','620')}),'wrong, nothing');
 
@@ -387,6 +408,13 @@ judged('Lake Victoria, 5 px beside it on a phone',waters,water('Lake Victoria'),
 judged('Euphrates, at Mosul on a phone',waters,water('Euphrates River'),at(36.34,43.13,onPhone),'wrong, Tigris River');
 judged('Mediterranean, at Ankara on a phone',waters,water('Mediterranean Sea'),at(39.93,32.86,onPhone),'wrong, Black Sea');
 judged('Atlantic, on Brazil on a phone',lines,find('general','Atlantic Ocean'),at(-12,-45,{...onPhone,feature:land('Brazil','076')}),'wrong, nothing');
+
+// The nearest wrong place is named, whatever order the questions come in
+for (const [quiz,name,where,lat,lng,want] of [
+  [rivers,'Seine','at Strasbourg',48.58,7.75,'wrong, Rhine'],[rivers,'Seine','at Ulm',48.4,9.99,'wrong, Danube'],
+  [waters,'Red Sea','at Baghdad',33.31,44.36,'wrong, Tigris River']])
+  for (const items of [quiz.items,[...quiz.items].reverse()])
+    judged(`${name}, ${where}${items===quiz.items?'':', in reverse'}`,{...quiz,items},items.find(i=>i.name===name),at(lat,lng),want);
 
 const straits={cat:{type:'waterway'},items:CHOKEPOINTS};
 judged('Suez Canal, at Ismailia',straits,cp('Suez Canal'),at(30.6,32.27),'right, Suez Canal');
@@ -444,11 +472,22 @@ judged('Sahel Africa, on Sudan',regions,region('Sahel Africa'),click({feature:la
 judged('Sahel Africa, on Eritrea',regions,region('Sahel Africa'),click({feature:land('Eritrea','232')}),'right, Eritrea');
 judged('Sahel Africa, on Ethiopia',regions,region('Sahel Africa'),click({feature:land('Ethiopia','231')}),'wrong, Ethiopia');
 judged('Sub-Saharan Africa, on Sudan',regions,region('Sub-Saharan Africa'),click({feature:land('Sudan','729')}),'wrong, Sudan');
+for (const r of ['Eastern Europe','Former USSR'])
+  judged(`${r}, on Russia`,regions,region(r),click({feature:land('Russia','643')}),'right, Russia');
 judged('Oceania, on Fiji',regions,region('Oceania'),at(-18,178,{feature:land('Fiji','242')}),'right, Fiji');
 judged('Oceania, in its waters',regions,region('Oceania'),at(-10,170),'right, nothing');
 judged('Oceania, in its waters past the Date Line',regions,region('Oceania'),at(-10,-150),'right, nothing');
 judged('Oceania, on Guam',regions,region('Oceania'),at(13.4,144.8,{feature:guam}),'right, nothing');
 judged('Oceania, on Hawaii',regions,region('Oceania'),at(20,-156,{feature:usa}),'wrong, United States');
+const inWater="hint: That's open water. Click a country.", near=(name,id)=>({near:land(name,id)});
+judged('Oceania, off Palau',regions,region('Oceania'),at(7.5,136),'right, nothing');
+judged('Oceania, off Darwin',regions,region('Oceania'),at(-11.5,127),'right, nothing');
+judged('Oceania, by Tahiti',regions,region('Oceania'),at(-17,-150),'right, nothing');
+judged('Oceania, between Philippine islands',regions,region('Oceania'),at(10.45,123.8,near('Philippines','608')),'wrong, Philippines');
+judged('Oceania, just off New Guinea',regions,region('Oceania'),at(-0.8,136,near('Indonesia','360')),'wrong, Indonesia');
+judged('Oceania, just off Australia',regions,region('Oceania'),at(-26,113,near('Australia','036')),'right, Australia');
+for (const [where,lat,lng] of [['South China Sea',13,114],['off Vietnam',10.5,110.5],['Java Sea',-5,111],['Banda Sea',-5,127],['off Mexico',20,-131]])
+  judged(`Oceania, ${where}`,regions,region('Oceania'),at(lat,lng),inWater);
 for (const [where,lat,lng] of [['off Japan',30,145],['off Peru',-10,-90],['off Africa',-10,60],['by Antarctica',-60,170]])
   judged(`Oceania, ${where}`,regions,region('Oceania'),at(lat,lng),"hint: That's open water. Click a country.");
 judged("Caribbean, in Oceania's waters",regions,region('Caribbean'),at(-10,170),"hint: That's open water. Click a country.");

@@ -53,10 +53,11 @@ function judgePlace({ items }, item, hit) {
   const covers = (i) => hitsPlace(i, lat, lng, !hit.feature) ||
     (i.type !== "ocean" && !isReference(i) && hitsOnScreen(i, items, lat, lng, kmPerPx));
   if (covers(item)) return { ok: true, picked: item };
-  // Near an edge a click can be close enough to two. Name the one it's in.
-  const others = items.filter(covers);
-  const other = others.find((i) => i.outline && isInOutline(hit.lat, hit.lng, i.outline)) || others[0];
-  return { ok: false, picked: other || null };
+  // A click can be close enough to several others. Name the closest, but not an ocean if
+  // they mixed up two lines that cross it, and not a line if they mixed up two oceans.
+  const others = items.filter(covers), alike = others.filter((i) => isReference(i) === isReference(item));
+  const pool = alike.length || !isReference(item) ? alike : others;
+  return { ok: false, picked: pool.length ? nearestPlace(pool, lat, lng) : null };
 }
 
 function judgeWaterway(item, hit) {
@@ -108,12 +109,16 @@ function judgeState(item, hit) {
   return hint ? { hint } : { ok: name === item.name, picked: name };
 }
 
+// Most of Oceania is atolls too small to see on the whole map, so its waters count too:
+// the Pacific from Palau to Pitcairn, and all around Australia.
+// Not the seas between the islands of Southeast Asia.
+const isInOceaniasWaters = ({ lat, lng }) => lat >= -50 &&
+  ((lng >= 130 && lat <= 21) || (lng >= 110 && lat <= -11) || (lng <= -130 && lat <= 15));
+
 // Asks for any one of `members`. It has no rings, and always has the small countries.
 function judgeRegion(item, hit) {
-  // Most of Oceania is atolls too small to see here, so its waters count too.
-  if (item.name === "Oceania" && !countryOf(hit.feature) &&
-    hit.lat >= -50 && hit.lat <= 25 && (hit.lng >= 110 || hit.lng <= -130)) return { ok: true, picked: null };
   const { name, hint } = chosenCountry(hit.near);
+  if (!name && item.name === "Oceania" && isInOceaniasWaters(hit)) return { ok: true, picked: null };
   return hint ? { hint } : { ok: item.members.includes(name), picked: name };
 }
 

@@ -95,6 +95,10 @@ function distanceToPath(lat, lng, points) {
   return best * KM_PER_DEG;
 }
 
+// The same for a `path` item, whose `branches` are as good as its main line
+const distanceToLines = (item, lat, lng) =>
+  Math.min(...[item.points, ...(item.branches || [])].map((points) => distanceToPath(lat, lng, points)));
+
 // -----------------------------------------------------------
 // POINT_QUIZZES items: point, path, area, ocean, hline, vline.
 // `onWater` is true when the click missed every country.
@@ -113,7 +117,7 @@ function hitsPlace(item, lat, lng, onWater) {
     case "area":
       return hitsOutline(lat, lng, item.outline) || Boolean(item.bounds) && isInBounds(lat, lng, item.bounds);
     case "path":
-      return distanceToPath(lat, lng, item.points) <= (item.tolerance || 250) ||
+      return distanceToLines(item, lat, lng) <= (item.tolerance || 250) ||
         Boolean(item.outline) && isInOutline(lat, lng, item.outline);
     default:
       return haversine(lat, lng, item.lat, item.lng) <= (item.radius || 500);
@@ -137,7 +141,7 @@ function distanceToPlace(item, lat, lng) {
       return isInOutline(lat, lng, item.outline) ? 0
         : Math.min(...item.outline.map((ring) => distanceToPath(lat, lng, [...ring, ring[0]])));
     case "path":
-      return item.outline && isInOutline(lat, lng, item.outline) ? 0 : distanceToPath(lat, lng, item.points);
+      return item.outline && isInOutline(lat, lng, item.outline) ? 0 : distanceToLines(item, lat, lng);
     default:
       return haversine(lat, lng, item.lat, item.lng);
   }

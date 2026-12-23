@@ -124,7 +124,7 @@ const flip = (points) => points.map(([lat, lng]) => [lng, lat]);
 
 function linesOf(item) {
   const steps = (from, to) => d3.range(from, to + 1, 3);
-  if (item.type === "path") return [flip(item.points)];
+  if (item.type === "path") return [item.points, ...(item.branches || [])].map(flip);
   if (item.type === "hline") return [steps(-180, 180).map((lng) => [lng, item.lat])];
   if (item.type === "vline") {
     // The Date Line is both edges of the map.
@@ -342,7 +342,7 @@ const MODES = {
       return {
         label,
         detail: `The gold ${paths.length ? "line" : "dot"} is ${thePlace(item)}.`,
-        look: kind ? null : { points: paths.length ? paths[0] : [anchorOf(item)] },
+        look: kind ? null : { points: paths.length ? paths.flat() : [anchorOf(item)] },
       };
     },
     legend: MARKS_LEGEND,
@@ -386,16 +386,16 @@ const MODES = {
     clicked: (picked) => picked.name,
     that: (picked) => `the ${picked.name}`,
     show(item, { ok, hit }) {
-      const path = flip(item.points), mark = { cls: ok ? "correct" : "missed", now: ok ? "" : "target" };
+      const paths = linesOf(item), points = paths.flat(), mark = { cls: ok ? "correct" : "missed", now: ok ? "" : "target" };
       // The Panama Canal is a speck on the whole map, so the shortest get a dot too.
-      const tiny = MapView.wholeLength(path) < 16;
-      quiz.shown.lines.push({ path, ...mark });
+      const tiny = MapView.wholeLength(points) < 16;
+      quiz.shown.lines.push(...paths.map((path) => ({ path, ...mark })));
       if (tiny) quiz.shown.dots.push({ at: anchorOf(item), r: 5, ...mark });
       const label = addLabel(anchorOf(item), item.name, { cls: "water strong", gap: 18 });
       if (!ok) markClick(hit);
       return {
         label, detail: `The gold ${tiny ? "dot" : "line"} is the ${item.name}.`, note: item.note,
-        look: { points: path }, minSize: tiny ? 0 : 24,
+        look: { points }, minSize: tiny ? 0 : 24,
       };
     },
     legend: MARKS_LEGEND,
@@ -404,7 +404,7 @@ const MODES = {
     overview: (cat) => ({
       paint: {},
       marks: {
-        lines: CHOKEPOINTS.map((c) => ({ path: flip(c.points) })),
+        lines: CHOKEPOINTS.flatMap(linesOf).map((path) => ({ path })),
         labels: CHOKEPOINTS.map((c) => nameAt(cat, anchorOf(c), c.name, { gap: 14 })),
       },
     }),

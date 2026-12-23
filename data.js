@@ -202,6 +202,8 @@ const COUNTRY_PARTS = {
 //   type: "area"   — in or near its real shape: `outline`, a list of rings of
 //                    [lat, lng]. Almost all come from outlines.js.
 //   type: "ocean"  — like area but requires clicking on water
+//   type: "path"   — along a line, `points` as [lat, lng], to within `tolerance` km.
+//                    `branches`: more such lines that are drawn and count as well
 //   bounds: { latMin, latMax, lngMin, lngMax }, a box that an area accepts too
 // -----------------------------------------------------------
 const POINT_QUIZZES = {
@@ -320,8 +322,9 @@ const POINT_QUIZZES = {
     },
     {
       name: "Amazon", type: "path", tolerance: 250,
-      // Marañón/Peru -> Manaus -> Atlantic mouth at Marajó
-      points: COURSES["Amazon"]
+      // Apurímac and Ucayali, in the Andes of Peru -> Manaus -> Atlantic mouth at Marajó
+      points: COURSES["Amazon"],
+      branches: [COURSES["Marañón"]]
     },
     {
       name: "Yangtze", type: "path", tolerance: 200,
@@ -594,19 +597,20 @@ const WORLD_REGIONS = {
     "Ireland", "Greece", "Andorra", "Liechtenstein", "Malta", "Monaco",
     "San Marino", "Vatican City"
   ],
-  // Former Eastern Bloc plus the Balkans and Baltics. Overlaps Former USSR
-  // by design: the quiz accepts any one member, and both labels are correct
-  // for Ukraine, Belarus and the Baltic states.
-  "Eastern Europe": [
-    "Poland", "Czechia", "Slovakia", "Hungary", "Romania", "Bulgaria",
-    "Serbia", "Croatia", "Bosnia and Herz.", "Slovenia", "Montenegro",
-    "North Macedonia", "Albania", "Moldova", "Ukraine", "Belarus",
-    "Estonia", "Latvia", "Lithuania", "Kosovo"
-  ],
   "Former USSR": [
     "Russia", "Ukraine", "Belarus", "Kazakhstan", "Uzbekistan", "Turkmenistan",
     "Tajikistan", "Kyrgyzstan", "Georgia", "Armenia", "Azerbaijan", "Moldova",
     "Lithuania", "Latvia", "Estonia"
+  ],
+  // Former Eastern Bloc plus the Balkans and Baltics. Overlaps Former USSR
+  // by design: the quiz accepts any one member, and both labels are correct
+  // for Ukraine, Belarus and the Baltic states. Russia is in both because the
+  // user chose that, and UN M49 has it in Eastern Europe too.
+  "Eastern Europe": [
+    "Poland", "Czechia", "Slovakia", "Hungary", "Romania", "Bulgaria",
+    "Serbia", "Croatia", "Bosnia and Herz.", "Slovenia", "Montenegro",
+    "North Macedonia", "Albania", "Moldova", "Ukraine", "Belarus",
+    "Estonia", "Latvia", "Lithuania", "Kosovo", "Russia"
   ],
   "Oceania": [
     "Australia", "New Zealand", "Papua New Guinea", "Fiji", "Solomon Is.",
@@ -1053,10 +1057,18 @@ const CHOKEPOINTS = [
   {
     name: "Northwest Passage", type: "path", tolerance: 300,
     note: "Arctic route; increasing importance",
-    // Baffin Bay -> Lancaster Sound -> Amundsen's route -> Beaufort Sea
-    points: [[74.00, -75.00], [74.20, -85.00], [74.30, -95.00], [71.50, -96.50],
-    [69.00, -98.50], [68.60, -105.00], [68.30, -112.00], [69.30, -118.00],
-    [70.50, -127.00], [71.00, -140.00]]
+    // Davis Strait -> Baffin Bay -> Lancaster Sound -> Peel Sound -> Victoria Strait ->
+    // along the mainland -> Beaufort Sea -> Point Barrow
+    points: [[65.50, -58.00], [70.00, -63.00], [73.50, -72.00], [74.10, -80.00], [74.10, -90.00],
+    [74.30, -95.50], [73.97, -95.50], [73.73, -95.73], [72.67, -95.73], [71.80, -96.60], [71.60, -97.33],
+    [71.60, -97.97], [71.27, -98.53], [71.27, -99.17], [69.40, -101.03], [69.37, -101.43], [68.97, -101.87],
+    [68.80, -102.77], [68.77, -105.47], [68.97, -105.87], [68.97, -107.57], [68.90, -108.40], [68.70, -108.97],
+    [68.60, -109.77], [68.43, -112.70], [68.43, -113.90], [68.83, -114.60], [69.03, -115.47], [69.07, -117.90],
+    [69.33, -118.80], [69.87, -121.60], [70.60, -128.00], [71.00, -140.00], [71.40, -150.00], [71.60, -156.50]],
+    // The Parry Channel, straight on: Barrow Strait -> Viscount Melville Sound ->
+    // M'Clure Strait. https://www.thecanadianencyclopedia.ca/article/parry-channel
+    branches: [[[74.30, -95.50], [74.30, -116.90], [74.80, -121.30], [74.80, -126.00], [72.50, -133.00],
+    [71.00, -140.00]]]
   },
   {
     name: "Panama Canal", type: "path", tolerance: 110,
