@@ -492,6 +492,14 @@ judged('Sahel Africa, on Ethiopia',regions,region('Sahel Africa'),click({feature
 judged('Sub-Saharan Africa, on Sudan',regions,region('Sub-Saharan Africa'),click({feature:land('Sudan','729')}),'wrong, Sudan');
 for (const r of ['Eastern Europe','Former USSR'])
   judged(`${r}, on Russia`,regions,region(r),click({feature:land('Russia','643')}),'right, Russia');
+for (const [n,id] of [['United States','840'],['Canada','124'],['Belize','084'],['Guyana','328'],['Jamaica','388'],['Barbados','052']])
+  judged(`Anglo-America, on ${n}`,regions,region('Anglo-America'),click({feature:land(n,id)}),`right, ${n}`);
+for (const [n,id] of [['Mexico','484'],['Haiti','332'],['Suriname','740'],['Puerto Rico','630'],['Greenland','304']])
+  judged(`Anglo-America, on ${n}`,regions,region('Anglo-America'),click({feature:land(n,id)}),`wrong, ${n}`);
+const americas=['north_america','south_america'].flatMap(c=>CONTINENT_COUNTRIES[c]);
+eq('in the Americas, but in neither Latin America nor Anglo-America',
+  americas.filter(n=>!WORLD_REGIONS['Latin America'].includes(n)&&!WORLD_REGIONS['Anglo-America'].includes(n)).sort().join(', '),'Greenland, Suriname');
+eq('in both Latin America and Anglo-America',WORLD_REGIONS['Latin America'].filter(n=>WORLD_REGIONS['Anglo-America'].includes(n)).join(),'');
 judged('Oceania, on Fiji',regions,region('Oceania'),at(-18,178,{feature:land('Fiji','242')}),'right, Fiji');
 judged('Oceania, in its waters',regions,region('Oceania'),at(-10,170),'right, nothing');
 judged('Oceania, in its waters past the Date Line',regions,region('Oceania'),at(-10,-150),'right, nothing');

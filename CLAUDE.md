@@ -406,7 +406,8 @@ a student would actually be graded against.
   China). The region quiz asks for any one member country, so overlap is
   harmless and usually more correct than forcing a single label.
   Russia is in both Eastern Europe and Former USSR because the user chose that, so ask
-  before changing it.
+  before changing it. The same goes for Anglo-America, which is every English-speaking
+  country in the Americas, and not only the United States and Canada.
   Where a term has a strict and a common reading, the app follows the
   reading an AP HuG teacher would mark right, and says so in a comment
   (e.g. Scandinavia includes Finland and Iceland).
