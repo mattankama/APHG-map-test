@@ -538,6 +538,15 @@ const WORLD_REGIONS = {
     "India", "Pakistan", "Bangladesh", "Sri Lanka", "Nepal", "Bhutan",
     "Afghanistan", "Maldives"
   ],
+  // The 10 countries of UNISS (United Nations Integrated Strategy for the
+  // Sahel), plus Sudan and Eritrea. UNISS leaves those two out, but the Sahel
+  // runs through them to the Red Sea, as it does in the deserts quiz.
+  // Listed before Sub-Saharan Africa so that the home map shows it in its own
+  // color: all of these but Sudan are in both.
+  "Sahel Africa": [
+    "Burkina Faso", "Cameroon", "Chad", "Eritrea", "Gambia", "Guinea", "Mali",
+    "Mauritania", "Niger", "Nigeria", "Senegal", "Sudan"
+  ],
   // UN M49: all African countries NOT in Northern Africa
   // Northern Africa = Algeria, Egypt, Libya, Morocco, Tunisia, Sudan, Western Sahara
   // Sub-Saharan = everything else
@@ -551,11 +560,6 @@ const WORLD_REGIONS = {
     "Somalia", "South Africa", "South Sudan", "Tanzania", "Togo",
     "Uganda", "Zambia", "Zimbabwe", "Cabo Verde", "Comoros", "Mauritius",
     "São Tomé and Príncipe", "Seychelles"
-  ],
-  // UNISS (United Nations Integrated Strategy for the Sahel) - 10 countries
-  "Sahel Africa": [
-    "Burkina Faso", "Cameroon", "Chad", "Gambia", "Guinea", "Mali",
-    "Mauritania", "Niger", "Nigeria", "Senegal"
   ],
   // Strict linguistic definition: countries where Romance languages
   // (Spanish, Portuguese, French) are the primary language.
@@ -629,7 +633,7 @@ const REGION_LOOKS = {
   "South East Asia": { color: "gold", at: [114, 3] },
   "South Asia": { color: "rose", at: [81, 18] },
   "Sub-Saharan Africa": { color: "brown", at: [22, -5] },
-  "Sahel Africa": { color: "brown", at: [4, 15] },
+  "Sahel Africa": { color: "gold", at: [4, 15] },
   "Latin America": { color: "gold", at: [-58, -11] },
   "Anglo-America": { color: "sage", at: [-101, 48] },
   "Central America": { color: "violet", at: [-106, 8] },

@@ -421,6 +421,10 @@ judged('South Asia, on India',regions,region('South Asia'),click({feature:land('
 judged('South Asia, on China',regions,region('South Asia'),click({feature:land('China','156')}),'wrong, China');
 judged('South Asia, in open water',regions,region('South Asia'),at(5,80),"hint: That's open water. Click a country.");
 judged('South Asia, on Guam',regions,region('South Asia'),click({feature:guam}),"hint: This quiz doesn't include Guam.");
+judged('Sahel Africa, on Sudan',regions,region('Sahel Africa'),click({feature:land('Sudan','729')}),'right, Sudan');
+judged('Sahel Africa, on Eritrea',regions,region('Sahel Africa'),click({feature:land('Eritrea','232')}),'right, Eritrea');
+judged('Sahel Africa, on Ethiopia',regions,region('Sahel Africa'),click({feature:land('Ethiopia','231')}),'wrong, Ethiopia');
+judged('Sub-Saharan Africa, on Sudan',regions,region('Sub-Saharan Africa'),click({feature:land('Sudan','729')}),'wrong, Sudan');
 judged('Oceania, on Fiji',regions,region('Oceania'),at(-18,178,{feature:land('Fiji','242')}),'right, Fiji');
 judged('Oceania, in its waters',regions,region('Oceania'),at(-10,170),'right, nothing');
 judged('Oceania, in its waters past the Date Line',regions,region('Oceania'),at(-10,-150),'right, nothing');
@@ -480,6 +484,7 @@ for (const d of POINT_QUIZZES.deserts) {
 const regionsOf={};
 for (const [r,l] of Object.entries(WORLD_REGIONS)) for (const n of l) (regionsOf[n]=regionsOf[n]||[]).push(r);
 eq('regions with a color and a place for the name',Object.keys(REGION_LOOKS).sort().join(),Object.keys(WORLD_REGIONS).sort().join());
+eq('the Sahel and Sub-Saharan Africa have different colors',REGION_LOOKS['Sahel Africa'].color===REGION_LOOKS['Sub-Saharan Africa'].color,false);
 // "Darker countries belong to two" is all the home map can say.
 const inThree=Object.keys(regionsOf).filter(n=>regionsOf[n].length>2);
 check('no country is in three regions',!inThree.length,inThree.join());
