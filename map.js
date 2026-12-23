@@ -1375,7 +1375,7 @@ const MapView = (() => {
   function resize(now = false) {
     const r = stage.getBoundingClientRect();
     if (r.width === width && r.height === height) return;
-    const before = width && height ? T.invert([width / 2, height / 2]) : null;
+    const { k } = destination(), before = width && height ? destination().invert([width / 2, height / 2]) : null;
     width = r.width;
     height = r.height;
     svg.attr("width", width).attr("height", height);
@@ -1385,7 +1385,7 @@ const MapView = (() => {
       moveTo(lastFrame, false);
     } else if (before) {
       zoom.scaleExtent([wholeScale() * 0.9, wholeScale() * MAX_ZOOM]);
-      jump(centeredOn(before, T.k));
+      jump(centeredOn(before, k));
     }
     outdate();
     urgent = true;
@@ -1589,7 +1589,7 @@ const MapView = (() => {
       pressed = null;
       if (T.k !== t.k || Math.hypot(T.x - t.x, T.y - t.y) >= CLICK_SLIP) return;
       if (before) {
-        moveTo(frame || (() => before.target), true);
+        moveTo(() => before.target, true); // frame() could differ, if the insets have changed
         if (flight) flight.closer = before.closer;
       }
       lastFrame = frame;

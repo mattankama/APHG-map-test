@@ -184,7 +184,8 @@ function ask() {
     }
   }
   MapView.show({ insets: measureDock() }); // first, because the views below go by the room there is
-  if (quiz.viewBefore && !mode.choices) MapView.restore(quiz.viewBefore);
+  // Even if the map hasn't moved: it may have been fitted above the feedback.
+  if (!mode.choices) MapView.restore(quiz.viewBefore || MapView.snapshot());
   quiz.viewBefore = null;
   if (mode.ask) mode.ask(item);
   MapView.show(quizPicture());
@@ -352,8 +353,6 @@ function measureDock() {
 // ResizeObserver, which then fits the view into the room that's left.
 function onResize() {
   if (!quiz || quiz.phase === "done") return;
-  // It's about to be fitted above the feedback, so ask() has to fit it again.
-  if (quiz.phase === "answered") quiz.viewBefore = quiz.viewBefore || MapView.snapshot();
   MapView.show({ insets: measureDock() });
 }
 
