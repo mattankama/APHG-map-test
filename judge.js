@@ -29,8 +29,8 @@ function judgeClick(quiz, item, hit) {
   if (hit.offGlobe && !target) return null;
 
   switch (quiz.cat.type) {
-    case "point": return judgePlace(quiz, item, hit);
-    case "waterway": return judgeWaterway(item, hit);
+    case "point":
+    case "waterway": return judgePlace(quiz, item, hit);
     case "city": return judgeCity(item, hit);
     case "country": return judgeCountry(quiz, item, hit);
     case "state": return judgeState(item, hit);
@@ -59,13 +59,6 @@ function judgePlace({ items }, item, hit) {
   const others = items.filter(covers), alike = others.filter((i) => isReference(i) === isReference(item));
   const pool = alike.length || !isReference(item) ? alike : others;
   return { ok: false, picked: pool.length ? nearestPlace(pool, lat, lng) : null };
-}
-
-function judgeWaterway(item, hit) {
-  const covers = (i) => hitsWaterway(i, CHOKEPOINTS, hit.lat, hit.lng, hit.kmPerPx);
-  if (covers(item)) return { ok: true, picked: item };
-  const near = nearestPlace(CHOKEPOINTS, hit.lat, hit.lng);
-  return { ok: false, picked: covers(near) ? near : null };
 }
 
 // Each dot of a city quiz has its city as `item`.

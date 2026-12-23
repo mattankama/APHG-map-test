@@ -273,10 +273,11 @@ eq('a click far from every dot picks nothing',nearestDot([[0,0],[100,0]],50,400,
 
 console.log('\n--- CHOKEPOINTS ---');
 const cp=(n)=>CHOKEPOINTS.find(c=>c.name===n);
+const straits={cat:{type:'waterway'},items:CHOKEPOINTS};
 const WORLD_PX=28, ZOOMED_PX=3, PHONE_PX=90; // km per screen pixel: whole world, zoomed in, and whole world on a phone
 function strait(name,label,lat,lng,px,want){
   if(!cp(name)) return check(`${name} exists`,false);
-  const got=hitsWaterway(cp(name),CHOKEPOINTS,lat,lng,px);
+  const got=judgeClick(straits,cp(name),{lat,lng,feature:null,kmPerPx:px}).ok;
   check(`${name.padEnd(26)} ${label.padEnd(34)} want=${want?'IN ':'OUT'}`,got===want);
 }
 strait('Dover Strait','Dover, whole world',51.0,1.45,WORLD_PX,true);
@@ -431,11 +432,13 @@ for (const [quiz,name,where,lat,lng,want] of [
   for (const items of [quiz.items,[...quiz.items].reverse()])
     judged(`${name}, ${where}${items===quiz.items?'':', in reverse'}`,{...quiz,items},items.find(i=>i.name===name),at(lat,lng),want);
 
-const straits={cat:{type:'waterway'},items:CHOKEPOINTS};
 judged('Suez Canal, at Ismailia',straits,cp('Suez Canal'),at(30.6,32.27),'right, Suez Canal');
 judged('Suez Canal, at Cairo, whole world',straits,cp('Suez Canal'),at(30.05,31.23),'right, Suez Canal');
 judged('Suez Canal, at Cairo, zoomed in',straits,cp('Suez Canal'),at(30.05,31.23,{kmPerPx:ZOOMED_PX}),'wrong, nothing');
 judged('Suez Canal, at Bab el-Mandeb',straits,cp('Suez Canal'),at(12.6,43.3),'wrong, Bab el-Mandeb Strait');
+// Abbeville is a little nearer to the Dover Strait, but only the Channel reaches that far.
+judged('Suez Canal, at Abbeville, zoomed in',straits,cp('Suez Canal'),at(50.1,1.83,{kmPerPx:ZOOMED_PX}),'wrong, English Channel');
+judged('Suez Canal, at Abbeville, whole world',straits,cp('Suez Canal'),at(50.1,1.83),'wrong, Dover Strait');
 
 const cities={cat:{type:'city'},items:CITY_QUIZZES.megacities}, [here,elsewhere]=cities.items;
 judged('a city, on its dot',cities,here,click({dot:{item:here}}),`right, ${here.name}`);

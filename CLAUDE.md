@@ -216,7 +216,7 @@ from script (another process does it later); late frames are the only sign.
 | type | question | right when |
 |---|---|---|
 | `point` | Click the Nile River | depends on the item, see "Quiz item geometry", or within 10 px if no other place in the quiz is nearer |
-| `waterway` | Click the Suez Canal | within `tolerance` km, or within 10 px if no other chokepoint is nearer |
+| `waterway` | Click the Suez Canal | the same as `point`. Every chokepoint is a `path` |
 | `city` | Click Lagos, Nigeria | the dot nearest the click is that city. Where dots overlap, a wrong one isn't scored, see below |
 | `zone` | Click the arid zone | the zone occurs within 150 km of the click |
 | `zone-choice` | Which climate region is this? | multiple choice, wrong options from the same group first |
@@ -235,10 +235,11 @@ To add a type:
 
 `app.js` needs no change. `test_geometry.js` checks that nothing is missing.
 
-The rules for clicks are in `judge.js`, one function for each type. A click that
-can't be an answer (open ocean in a country quiz, far from every dot in a city quiz)
-returns a `hint` and is not scored. `onMapClick()` in `app.js` ignores clicks in the first
-400 ms of a question: they are the end of a double-click, or were meant for the last one.
+The rules for clicks are in `judge.js`, one function for each type, except that
+`judgePlace()` does both `point` and `waterway`. A click that can't be an answer (open
+ocean in a country quiz, far from every dot in a city quiz) returns a `hint` and is not
+scored. `onMapClick()` in `app.js` ignores clicks in the first 400 ms of a question: they
+are the end of a double-click, or were meant for the last one.
 
 The 10 px are there because 150 km is only 2 px on a phone. Oceans and reference lines
 (`hline` and `vline`) don't get them, because they are easy to hit.
@@ -303,7 +304,9 @@ tolerance, or each would swallow the other. `test_geometry.js` guards this.
 
 Chokepoints are `path`s too. The Dover Strait is the narrow end of the English
 Channel, so the Channel accepts a click at Dover but the Dover Strait rejects
-the rest of the Channel. `test_geometry.js` guards this as well.
+the rest of the Channel. The Channel also has the wider tolerance, so when the map is
+zoomed in, a wrong click just out of Dover's reach, such as on Abbeville, is named after
+the Channel. `test_geometry.js` guards both.
 
 ## Place outlines
 

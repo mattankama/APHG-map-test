@@ -101,6 +101,7 @@ const distanceToLines = (item, lat, lng) =>
 
 // -----------------------------------------------------------
 // POINT_QUIZZES items: point, path, area, ocean, hline, vline.
+// CHOKEPOINTS are all paths.
 // `onWater` is true when the click missed every country.
 // -----------------------------------------------------------
 function hitsPlace(item, lat, lng, onWater) {
@@ -161,11 +162,6 @@ const SLACK_PX = 10;
 
 function hitsOnScreen(item, all, lat, lng, kmPerPx) {
   return distanceToPlace(item, lat, lng) <= SLACK_PX * kmPerPx && nearestPlace(all, lat, lng) === item;
-}
-
-// CHOKEPOINTS
-function hitsWaterway(item, all, lat, lng, kmPerPx) {
-  return hitsPlace(item, lat, lng) || hitsOnScreen(item, all, lat, lng, kmPerPx);
 }
 
 // -----------------------------------------------------------
