@@ -56,7 +56,7 @@
   /* Roles the system has no token for */
   --type-prompt: 400 28px/34px var(--font-serif);
   --type-prompt-phone: 400 26px/32px var(--font-serif);
-  --type-prompt-short: 400 20px/22px var(--font-serif); /* two lines are as tall as the Quit button */
+  --type-prompt-short: 400 18px/20px var(--font-serif); /* two lines are a bit shorter than the Quit button */
   --type-meta: 400 14px/18px var(--font-sans);
   --type-map-label: 400 15px/18px var(--font-sans);
   --type-map-label-strong: 700 18px/22px var(--font-sans);
