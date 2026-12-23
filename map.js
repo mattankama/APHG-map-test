@@ -1149,11 +1149,14 @@ const MapView = (() => {
     return t.translate(x - Math.max(x0, Math.min(x1, x)), y - Math.max(y0, Math.min(y1, y)));
   }
 
-  // Would someone have trouble seeing this where the map is now?
+  // Where the map is, or will be once it has landed
+  const destination = () => (flight ? flight.target : T);
+
+  // Would someone have trouble seeing this there?
   function hardToSee(places, minSize) {
-    const box = boxAround(places);
+    const box = boxAround(places), t = destination();
     if (!box) return false;
-    const [x0, y0] = T.apply([box[0], box[1]]), [x1, y1] = T.apply([box[2], box[3]]);
+    const [x0, y0] = t.apply([box[0], box[1]]), [x1, y1] = t.apply([box[2], box[3]]);
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, edge = 30;
     return Math.max(x1 - x0, y1 - y0) < minSize ||
       cx < insets.left + edge || cx > width - insets.right - edge ||
@@ -1555,7 +1558,7 @@ const MapView = (() => {
     // Remember a view, and go back to it unless the person has moved the map since. While the
     // map is flying, the view is where it's going. The stage may have changed size by then.
     snapshot() {
-      const t = flight ? flight.target : T;
+      const t = destination();
       return { frame: lastFrame, center: t.invert([width / 2, height / 2]), k: t.k };
     },
     restore({ frame: f, center, k }) {

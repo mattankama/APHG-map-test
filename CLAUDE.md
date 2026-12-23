@@ -88,12 +88,13 @@ scrolls inside `#panel`, or in all of `#app` at 860px and narrower, where the
 layout is one column.
 
 During a quiz the feedback and the choices are in `#dock`, which lies on top of the
-map. `measureDock()` in `app.js` says how much it covers. **Measure it again whenever
-its height changes, and before moving the map**, or the map is fitted into the wrong
-space. `ask()` does so before it goes back to the view from before a miss, and
-`onResize()` when a phone is turned. A phone held sideways (the last rule in
-`style.css`) has no room for both, so there the feedback replaces the choices, and
-says which one they picked (`#feedback-chose`).
+map. `measureDock()` in `app.js` says how much it covers. **Measure it again
+whenever its height changes, and before moving the map**, or the map is fitted into
+the wrong space. `begin()` does so before a quiz's first view, `ask()` before it
+goes back to the view from before a miss, and `onResize()` when a phone is turned. A
+phone held sideways (the last rule in `style.css`) has no room for both, so there
+the feedback replaces the choices, and says which one they picked
+(`#feedback-chose`).
 
 Map data is fetched at runtime from CDN: `world-atlas@2/countries-50m`
 (countries, keyed by ISO 3166-1 numeric) and `us-atlas@3/states-10m`

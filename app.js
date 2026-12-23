@@ -114,11 +114,12 @@ function practiceMissed() {
 function begin(cat, all, practice) {
   stopQuiz();
   quiz = newQuiz(cat, all, practice);
+  $("dock").hidden = true; // the last quiz's is still there if they changed the address
   $("choices").hidden = !quiz.mode.choices;
   $("stage").classList.toggle("picking", Boolean(quiz.mode.picking));
   showScreen("quiz", titleOf(quiz));
   if (quiz.mode.start) quiz.mode.start();
-  MapView.show({ map: cat.map || "world", view: startView(), animate: false });
+  MapView.show({ map: cat.map || "world", insets: measureDock(), view: startView(), animate: false });
   ask();
 }
 
