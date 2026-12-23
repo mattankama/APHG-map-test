@@ -59,15 +59,19 @@ let quiz = null;
 
 const nothing = () => ({ dots: [], lines: [], labels: [], fills: [], zones: [] });
 
-function newQuiz(cat) {
+// `all` is every item of the quiz, and `items` the ones it asks: all of them, or to
+// practice, only some.
+function newQuiz(cat, all, practice) {
   return {
     cat, mode: modeOf(cat), leftOut: leftOutOf(cat),
-    items: [], index: 0, correct: 0, missed: [], options: null,
+    all, items: practice || all, isPractice: Boolean(practice), index: 0, correct: 0, missed: [], options: null,
     phase: "asking", startedAt: Date.now(), askedAt: 0, answeredAt: 0, zoomedAt: 0, timer: null, viewBefore: null,
     shown: { dots: [], lines: [], fills: new Map(), zones: [] },
     now: nothing(),
   };
 }
+
+const titleOf = ({ cat, isPractice }) => (isPractice ? `Practice: ${cat.title}` : cat.title);
 
 function clearNow() {
   quiz.now = nothing();
@@ -99,12 +103,20 @@ function quizPicture() {
 const startView = () => (quiz.cat.continent ? { box: quiz.cat.view, cover: false, pad: 16 } : { whole: true });
 
 function startQuiz(cat) {
+  begin(cat, modeOf(cat).items(cat, leftOutOf(cat)));
+}
+
+// Asks again what was missed in the quiz that has just ended. That can be practice too.
+function practiceMissed() {
+  begin(quiz.cat, quiz.all, shuffle(quiz.missed.map((m) => m.item)));
+}
+
+function begin(cat, all, practice) {
   stopQuiz();
-  quiz = newQuiz(cat);
-  quiz.items = quiz.mode.items(cat, quiz.leftOut);
+  quiz = newQuiz(cat, all, practice);
   $("choices").hidden = !quiz.mode.choices;
   $("stage").classList.toggle("picking", Boolean(quiz.mode.picking));
-  showScreen("quiz", cat.title);
+  showScreen("quiz", titleOf(quiz));
   if (quiz.mode.start) quiz.mode.start();
   MapView.show({ map: cat.map || "world", view: startView(), animate: false });
   ask();
@@ -151,15 +163,17 @@ function ask() {
   MapView.show(quizPicture());
 }
 
+// Nobody has read the question yet: this is the end of a double-click, or was meant
+// for the last one.
+const isTooSoon = () => Date.now() - quiz.askedAt < DOUBLE_CLICK_MS;
+
 function onMapClick(hit) {
-  // Nobody has read the question yet: this is the end of a double-click, or was meant
-  // for the last one.
-  if (!quiz || Date.now() - quiz.askedAt < DOUBLE_CLICK_MS) return;
+  if (!quiz || isTooSoon()) return;
   if (quiz.phase === "answered" && Date.now() - quiz.answeredAt > DOUBLE_CLICK_MS) {
     next();
   } else if (quiz.phase === "asking" && !quiz.mode.choices &&
     Date.now() - quiz.zoomedAt > ZOOM_MS && !MapView.isComingCloser()) {
-    const verdict = judgeClick(quiz, quiz.items[quiz.index], hit);
+    const verdict = judgeClick({ ...quiz, items: quiz.all }, quiz.items[quiz.index], hit);
     if (!verdict) return; // past the edge of the globe
     if (!verdict.hint) return answer({ ...verdict, hit });
     hint(verdict.hint);
@@ -175,7 +189,7 @@ const choiceButtons = () => [...$("choices").querySelectorAll(".choice")];
 
 // A choice was clicked, or its number pressed
 function pick(option) {
-  if (!quiz || quiz.phase !== "asking") return;
+  if (!quiz || quiz.phase !== "asking" || isTooSoon()) return;
   if (!quiz.mode.multi) return choose([option]);
   const { selected } = quiz;
   select(selected.includes(option) ? selected.filter((o) => o !== option)
@@ -319,20 +333,24 @@ function hint(text) {
 // Results
 // ------------------------------------------------------------
 function finish() {
-  const { cat, mode, correct, items, missed } = quiz;
+  const { cat, mode, correct, items, missed, isPractice } = quiz;
   // 199 of 200 is not 100%.
   const pct = correct === items.length ? 100 : Math.min(99, Math.round((correct / items.length) * 100));
   const before = bestScore(scoreId(cat.id));
-  saveBest(scoreId(cat.id), pct);
+  if (!isPractice) saveBest(scoreId(cat.id), pct);
 
   quiz.phase = "done";
   clearNow();
 
-  $("results-quiz").textContent = cat.title;
+  $("results-quiz").textContent = titleOf(quiz);
   $("results-score").textContent = `${correct} of ${items.length}`;
   $("results-accuracy").textContent = `${pct}%`;
   $("results-time").textContent = formatTime(Math.round((Date.now() - quiz.startedAt) / 1000));
   $("results-best").textContent = before !== null && pct > before ? `${pct}%, up from ${before}%` : `${Math.max(pct, before || 0)}%`;
+  $("results-best").parentElement.hidden = isPractice;
+  $("again").textContent = isPractice ? "Take the whole quiz" : "Try again";
+  $("practice").textContent = `Practice the ${missed.length === 1 ? "one" : missed.length} you missed`;
+  $("practice").hidden = !missed.length || Boolean(mode.noPractice);
   $("missed").hidden = !missed.length;
   $("missed-list").replaceChildren(...missed.map(({ title, instead }) => {
     const row = el("li");
@@ -346,7 +364,7 @@ function finish() {
 
   $("stage").classList.remove("picking", "answered");
   $("dock").hidden = true;
-  showScreen("results", cat.title);
+  showScreen("results", titleOf(quiz));
   showLegend(mode.legend);
 
   const looks = missed.map((m) => m.look).filter(Boolean);
@@ -735,6 +753,7 @@ async function init() {
   $("quit").addEventListener("click", () => { location.hash = quiz.cat.parent ? quiz.cat.parent.id : ""; });
   $("next").addEventListener("click", next);
   $("again").addEventListener("click", () => startQuiz(quiz.cat));
+  $("practice").addEventListener("click", practiceMissed);
   $("include-small").addEventListener("change", onSmallChange);
   $("zoom-in").addEventListener("click", () => MapView.zoomBy(1.8));
   $("zoom-out").addEventListener("click", () => MapView.zoomBy(1 / 1.8));

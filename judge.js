@@ -4,8 +4,9 @@
    No DOM and no map. test_geometry.js runs every kind of quiz.
 
    judgeClick(quiz, item, hit)
-     quiz   { cat, items, leftOut }: its category, all of its questions, and the
-            names of the countries it leaves out, often none
+     quiz   { cat, items, leftOut }: its category, all of its questions, even those
+            that aren't asked in practice, and the names of the countries it leaves
+            out, often none
      item   the question
      hit    what was clicked, as MapView.describe() returns it
 

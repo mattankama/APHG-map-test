@@ -619,6 +619,22 @@ const clicked=quizzes.filter(q=>!q.subs&&!modeOf(q).choices).map(cat=>{
 none('judge.js knows every kind that is answered by clicking',idsOf(clicked.filter(q=>!q.verdict)));
 eq('the kinds that are',Object.keys(MODES).filter(k=>!MODES[k].choices).join(),'point,waterway,city,country,state,region,zone,crop');
 
+// Practice asks only what was missed. So it's only for kinds whose questions can stand
+// alone, and the map must not show which those are.
+eq('the kinds without practice',Object.keys(MODES).filter(k=>MODES[k].noPractice).join(),'crop');
+const promptIn=(cat,items,i)=>{ quiz={cat,items,index:0}; return modeOf(cat).prompt(items[i]); };
+none('any one question of the others can be asked alone',idsOf(quizzes.filter(q=>!q.subs&&!modeOf(q).noPractice).filter(cat=>{
+  const items=modeOf(cat).items(cat,[]);
+  return items.some((item,i)=>promptIn(cat,items,i)!==promptIn(cat,[item],0));
+})));
+none('a city quiz in practice still has every dot',idsOf(quizzes.filter(q=>q.type==='city').filter(cat=>{
+  const all=modeOf(cat).items(cat,[]);
+  quiz={cat,all,items:[all[0]],shown:{dots:[]}};
+  modeOf(cat).start();
+  return all.some(item=>!quiz.shown.dots.some(d=>d.item===item));
+})));
+quiz=null;
+
 const dotted=quizzes.filter(q=>['city','waterway'].includes(q.type)); // the others need the map
 none('every city and chokepoint is named on the home map',idsOf(dotted.filter(q=>modeOf(q).overview(q,[]).marks.labels.length!==modeOf(q).count(q,[]))));
 

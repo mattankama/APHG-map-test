@@ -266,7 +266,9 @@ function regionFills() {
 //   items(cat, leftOut) the questions
 //   title(item)         its name in the list of misses
 //   prompt(item)
-//   start()             optional: put things on the map for the whole quiz
+//   start()             optional: put things on the map for the whole quiz. Go by
+//                       quiz.all and not quiz.items, which in practice has only what
+//                       they missed: a map with nothing else on it gives that away.
 //   ask(item)           optional: draw the question, move the map
 //
 //   Clicking the map, where judgeClick() in judge.js says what is right:
@@ -280,6 +282,9 @@ function regionFills() {
 //   multi               optional: more than one choice can be right. They select
 //                       some and then check, and answer(item) is a list. A choice
 //                       with `alone` can't be selected along with others.
+//
+//   noPractice          optional: its questions depend on each other, so the results
+//                       don't offer to practice only what was missed
 //
 //   show(item, answer)  draw the answer, and return any of the below. `answer` is
 //                       the verdict: { ok, picked }, with the click as `hit`.
@@ -418,7 +423,7 @@ const MODES = {
     title: (item) => item.name,
     prompt: (item) => `Click ${item.name}`,
     start() {
-      quiz.shown.dots = quiz.items.map((item) => ({ at: [item.lng, item.lat], r: 6, cls: "", item }));
+      quiz.shown.dots = quiz.all.map((item) => ({ at: [item.lng, item.lat], r: 6, cls: "", item }));
     },
     clicked: (picked) => picked.name,
     show(item, { ok, picked }) {
@@ -659,7 +664,7 @@ const MODES = {
 
   // US crops: find every top state, one crop at a time
   crop: {
-    next: "Next state",
+    next: "Next state", noPractice: true,
     items: () => shuffle(Object.values(US_CROPS))
       .flatMap((crop) => Object.keys(crop.states).map(() => ({ crop, state: null }))),
     title: (item) => `${item.state} (${item.crop.name})`,

@@ -259,10 +259,10 @@ h1:focus { outline: none; } /* focused by script when the screen changes */
 #results dl { border-bottom: 1px solid var(--border-hairline); }
 #results dl div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border-hairline); }
 #results dd { font: var(--type-body-strong); font-variant-numeric: tabular-nums; }
-#missed { margin-top: 24px; }
+#missed { margin-top: 32px; }
 #missed li { display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px; margin-top: 8px; }
 #missed span { color: var(--ink-muted); }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
 
 #legend {
   position: absolute; left: 24px; bottom: 24px; display: flex; flex-wrap: wrap; gap: 8px 20px; max-width: calc(100% - 120px);
@@ -393,7 +393,7 @@ h1:focus { outline: none; } /* focused by script when the screen changes */
   #feedback-icon { width: 24px; height: 24px; }
   #next { flex-basis: 100%; }
   #choices { gap: 8px; padding: 16px; }
-  .actions .button { flex: 1 1 100%; }
+  .actions .button { flex: 1 1 auto; }
 }
 
 @media (hover: none) {

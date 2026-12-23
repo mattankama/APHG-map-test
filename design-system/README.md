@@ -43,8 +43,8 @@ read them for values, then write plain HTML and CSS.
 
 | On screen | System component | In `style.css` |
 |---|---|---|
-| Try again, Start, Next, Check answer | Button, primary | `.button.primary` |
-| Choose another quiz, answer choices | Button, secondary | `.button.secondary`, `.choice` |
+| Try again, Take the whole quiz, Start, Next, Check answer | Button, primary | `.button.primary` |
+| Practice what you missed, Choose another quiz, answer choices | Button, secondary | `.button.secondary`, `.choice` |
 | Answer choices when several can be right | Button, secondary, with a checkbox icon and a 14% ink wash when selected | `.choice[aria-pressed]` |
 | Checkbox that leaves out small countries | None. The browser's own, 20px, in the primary color, with body text beside it and a muted line below | `#small` |
 | Gold line under a headline | EyebrowRule | `.gold-rule` |

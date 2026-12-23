@@ -116,6 +116,24 @@ The setting is saved as `mapstudy_small_countries` (`yes` or `no`). `scoreId()` 
 shortened quiz its own best score, under `<id>_no_small`. South America has no small
 countries, so it keeps one.
 
+## Practicing what was missed
+
+The results offer "Practice the 12 you missed", which asks only those again. It can be
+repeated with what is still missed. In `app.js`, `quiz.items` is what is asked and
+`quiz.all` is every item of the quiz. In a whole quiz they are the same list.
+
+- **Anything that isn't a question goes by `quiz.all`**: judging a click, which has to
+  know the other places, and what is on the map from the start. With only the missed
+  cities as dots, the map would give the answers away.
+- Practice never saves a best score, and its results don't show one.
+- A kind of quiz whose questions depend on each other has `noPractice` in `MODES`, and
+  gets no button. Only `crop` does.
+- The address stays the quiz's own, so a reload starts the whole quiz. The user
+  doesn't want progress kept.
+
+The results buttons come before the list of misses, because the user wants them in
+sight however long the list is.
+
 ## Home screen maps
 
 Pointing at a quiz on the home screen shows a map of it (`previewOnHome()` in `app.js`,
