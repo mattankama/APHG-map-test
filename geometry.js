@@ -1,6 +1,7 @@
 /* ============================================================
-   geometry.js — is this click a right answer?
+   geometry.js — how far is a click from a place, and is it in it?
    Pure functions of coordinates: no DOM, no D3, no quiz state.
+   judge.js uses these to say whether an answer is right, and
    test_geometry.js runs all of them against real-world points.
    ============================================================ */
 

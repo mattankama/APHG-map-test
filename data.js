@@ -12,7 +12,7 @@
 // (Greenland, New Caledonia, Puerto Rico, Falkland Islands).
 //
 // The State of Palestine (275) is not listed, although UN M49 and UNDP list it.
-// That is the site owner's choice, not a source's. See MAP_MERGES.
+// That is the site owner's choice, not a source's. See COUNTRY_PARTS.
 // -----------------------------------------------------------
 const COUNTRY_NAMES = {
   4: "Afghanistan", 8: "Albania", 12: "Algeria", 24: "Angola", 32: "Argentina",
@@ -66,21 +66,6 @@ const COUNTRY_NAMES = {
   // Not an ISO code: Kosovo has none, so the map finds it by name.
   983: "Kosovo"
 };
-
-// Friendly lookup by name → ISO code (built dynamically)
-const COUNTRY_CODES = {};
-for (const [code, name] of Object.entries(COUNTRY_NAMES)) {
-  COUNTRY_CODES[name] = Number(code);
-}
-
-// Complete ID lookup map (supports numeric, 3-digit zero-padded, and string IDs)
-const COUNTRY_BY_ID = {};
-for (const [code, name] of Object.entries(COUNTRY_NAMES)) {
-  const num = Number(code);
-  COUNTRY_BY_ID[code] = name;
-  COUNTRY_BY_ID[num] = name;
-  COUNTRY_BY_ID[String(num).padStart(3, "0")] = name;
-}
 
 // -----------------------------------------------------------
 // Continent → country name groupings (for sub-category quizzes)
@@ -192,12 +177,23 @@ const MAP_ADDITIONS = [{
   }
 }];
 
-// Countries on the 1:50m map that are drawn, and scored, as part of another: all
-// the land of `from` joins `into`, with no border between them.
+// Separate on the 1:50m map, but scored as part of another country. The keys are
+// the atlas's own names.
+//   of        the country they count as, as in COUNTRY_NAMES
+//   noBorder  all their land joins that country's, with no border between them.
+//             The map finds both by name, so `of` has to be the atlas's name too.
+//             The others are still drawn separately.
 //
-// The West Bank and Gaza as part of Israel is the site owner's choice. Natural
-// Earth, the UN and UNDP all show them as Palestinian territory.
-const MAP_MERGES = [{ from: "275", into: "376" }];
+// The first five are part of a listed country in UN M49.
+//
+// "Palestine" is the West Bank and Gaza. Having them as part of Israel is the site
+// owner's choice, not a source's. Natural Earth, the UN and UNDP all show them as
+// Palestinian territory.
+const COUNTRY_PARTS = {
+  "Somaliland": { of: "Somalia" }, "N. Cyprus": { of: "Cyprus" },
+  "Hong Kong": { of: "China" }, "Macao": { of: "China" }, "Åland": { of: "Finland" },
+  "Palestine": { of: "Israel", noBorder: true },
+};
 
 // -----------------------------------------------------------
 // Point-based quiz data
@@ -714,12 +710,14 @@ const HDI_TIERS = {
 //   id        storage key for best scores. Never rename one: it would
 //             orphan the scores people already have.
 //   semester  which study guide the category comes from
-//   type      which quiz mode in app.js runs it
+//   type      which kind of quiz it is, a key of MODES in modes.js
+//   dataKey   which of the lists for that kind it asks about, if there are several
 //   map       "world" (default), "pacific" (the same, centered on the date
 //             line, for Oceania) or "us"
 //   water     label its places in italics, as atlases do for water
 //   meta      the line under its name, where {n} is the number of
 //             questions. Defaults to "{n} <units>".
+//   units     what the questions are about, as it reads after their number
 //   about     the caption beside the home map
 //   aboutWithout  the same while SMALL_COUNTRIES are left out, if it differs
 //   intro     the paragraph on its own page, if it has subs. {n} as in meta
@@ -730,6 +728,9 @@ const HDI_TIERS = {
 //   thumb     the same, for its small preview
 //   subs      choices offered before the quiz starts; each is merged
 //             over its category
+//   main      the id of the sub that stands for the whole category, if one does.
+//             The home screen shows its best score, and the category's own page
+//             starts with its `view`.
 // -----------------------------------------------------------
 const CATEGORIES = [
   {
@@ -845,7 +846,7 @@ const CATEGORIES = [
   },
   {
     id: "countries", semester: "fall", name: "All countries",
-    type: "country", meta: "{n}, by continent",
+    type: "country", meta: "{n}, by continent", units: "countries", main: "countries_all",
     about: "Choice to break them up by continent.",
     aboutWithout: "All but the small islands and city-states.",
     intro: "{n} countries. A ring marks each one too small to see.",

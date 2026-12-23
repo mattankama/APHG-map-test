@@ -10,7 +10,7 @@
    wide) and never again. Fitting, zooming, resizing and the small home
    previews are all just transforms of that base.
 
-   app.js describes what to show with paint() and marks(), and gets clicks
+   app.js and modes.js say what the map shows with show(), and app.js gets clicks
    back through onClick. Nothing here knows about quizzes.
    ============================================================ */
 
@@ -27,7 +27,11 @@ const MapView = (() => {
   const FINEST = 16;                 // level of detail that keeps every point
   const STRETCH = 48;                // segments of a line that are drawn or skipped together
   const DOT_REACH = 48;              // px: how far a click may be from a dot
-  const RING_REACH = 9;              // px: the same for the ring around a tiny country
+  // px: how far a click may be from a small country, or from the middle of its ring.
+  // One number, so that a country is no harder to click once the map is too close
+  // for its ring to show.
+  const CLICK_REACH = 9;
+  const EDGE_REACH = 10;             // px: how far past the edge of the globe a click may be
   const TINY = 3.5;                  // base units, about 1.2 degrees: gets a ring
   const CLOSE_UP = 22;               // base units, about 8 degrees: comeCloser() shows this much each way
 
@@ -235,7 +239,7 @@ const MapView = (() => {
   }
 
   // A generator, because the world takes a while
-  function* makeBase({ projection, features, land, borders, graticule, whole }) {
+  function* makeBase({ projection, features, land, borders, graticule, whole, ontoGlobe }) {
     projection.precision(0.05);
     const path = d3.geoPath(projection);
     const landRings = [], borderRings = [];
@@ -268,6 +272,7 @@ const MapView = (() => {
       graticule: graticule && toPath2D(ringsOf(path, graticule)),
       whole: whole || boundsOf(landRings),
       extent, // everything that's ever drawn
+      ontoGlobe,
       land: detailed(function* (level) {
         const fill = lineSet(Infinity), edge = lineSet();
         for (const ring of landRings) {
@@ -307,12 +312,15 @@ const MapView = (() => {
     };
   }
 
-  // Makes one country part of another, as listed in MAP_MERGES in data.js. Done on
-  // the atlas's shared arcs, so the border between them goes.
+  // Makes one country part of another, both given by the atlas's names. Done on the
+  // atlas's shared arcs, so the border between them goes. If the atlas lacks either
+  // one, nothing changes.
   function mergeInto(topo, countries, { from, into }) {
-    const source = countries.find((c) => c.id === from);
+    const named = (name) => countries.find((c) => c.properties.name === name);
+    const source = named(from), target = named(into);
+    if (!source || !target) return countries;
     return countries.filter((c) => c !== source)
-      .map((c) => (c.id === into ? { ...c, ...topojson.mergeArcs(topo, [c, source]) } : c));
+      .map((c) => (c === target ? { ...c, ...topojson.mergeArcs(topo, [c, source]) } : c));
   }
 
   // Returns a function that makes the world map centered on a longitude, a step
@@ -337,7 +345,23 @@ const MapView = (() => {
         projection, features, land, borders,
         graticule: d3.geoGraticule().step([20, 20])(),
         whole: [0, heightOf(84), BASE_WIDTH, heightOf(-57)],
+        ontoGlobe: globeOf(projection, center),
       });
+    };
+  }
+
+  // The world map is a globe with curved edges, and the sea is painted past them. Out
+  // there the projection doesn't stop but wraps around: the sea left of Alaska would be
+  // Siberia. This returns a function that moves a point in base units to the nearest
+  // one at its height that is on the globe, and leaves one that already is.
+  function globeOf(projection, center) {
+    const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+    const [middle, top] = projection([center, 90]), [, bottom] = projection([center, -90]);
+    return ([x, y]) => {
+      const level = clamp(y, top, bottom), [, lat] = projection.invert([middle, level]);
+      // Just short of 180, which could come out at either edge
+      const half = projection([center + 179.999, lat])[0] - middle;
+      return [clamp(x, middle - half, middle + half), level];
     };
   }
 
@@ -353,6 +377,7 @@ const MapView = (() => {
       features: collection.features,
       land: topojson.merge(topo, all.geometries),
       borders: topojson.mesh(topo, all, (a, b) => a !== b),
+      ontoGlobe: (point) => point, // flat, so it has no edge to be past
     });
   }
 
@@ -753,13 +778,18 @@ const MapView = (() => {
   // marks = {
   //   dots:   [{ at: [lng, lat], cls, r, feature }]
   //   lines:  [{ path: [[lng, lat], ...], cls }]
-  //   labels: [{ at: [lng, lat], text, cls, keep, inside, aside }]
+  //   labels: [{ at: [lng, lat], text, cls, keep, gap, centered, onLine, inside, aside }]
   // }
   // `keep` labels always show; others are dropped where they'd collide.
+  // A label goes beside its place, on whichever side is free, `gap` px away (12
+  // if left out). A `centered` one goes on the place itself, and an `onLine` one
+  // above or below it, for a line that runs left to right.
   // One that is wider than the feature it belongs `inside` goes to `aside`
   // ([lng, lat]) instead, with a line between the two.
   // A dot with a `feature` is a ring around a tiny country. It goes away once
   // the map is close enough to see the country itself.
+  // Every `feature` and `inside` has to be on the map that's showing.
+  // A dot can have other fields too. describe() hands back the dot as it was given.
   function marks({ dots = [], lines = [], labels = [] } = {}) {
     labels = labels.map((l) => ({ ...l, xy: l.xy || base.projection(l.at) })).filter((l) => l.xy).map((l) => {
       if (!l.inside) return l;
@@ -768,7 +798,7 @@ const MapView = (() => {
     });
     const leaders = labels.filter((l) => l.aside).map((l) => ({ path: [l.at, l.aside], cls: "leader", of: l }));
     marked = {
-      dots: dots.map((d) => ({ r: 5, ...d, xy: base.projection(d.at), size: d.feature ? sizeIn(base, d.feature) : 0 }))
+      dots: dots.map((d) => ({ r: 5, ...d, given: d, xy: base.projection(d.at), size: d.feature ? sizeIn(base, d.feature) : 0 }))
         .filter((d) => d.xy),
       lines: [...lines, ...leaders].map((l) => ({ ...l, d: linePath(l.path), points: l.path.map((p) => base.projection(p)) })),
       labels,
@@ -1194,7 +1224,7 @@ const MapView = (() => {
   // The ring a click means, if any. On another country it has to be on the
   // ring itself. At sea it can be a little off, unless some coast is closer.
   function ringAt(x, y) {
-    const [ring] = ringsNear(x, y, RING_REACH);
+    const [ring] = ringsNear(x, y, CLICK_REACH);
     if (!ring) return null;
     const gap = ring.distance - ring.r, under = featureAt(x, y);
     if (under && !isTiny(under)) return gap <= 1 ? ring : null;
@@ -1204,7 +1234,7 @@ const MapView = (() => {
 
   // Is there too much in too little space to say which country a click means?
   function isCrowded(x, y) {
-    const ring = ringAt(x, y), [, second] = ringsNear(x, y, RING_REACH * 2);
+    const ring = ringAt(x, y), [, second] = ringsNear(x, y, CLICK_REACH * 2);
     if (ring && second && second.distance - ring.distance < 4) return true;
     const around = new Set();
     for (const r of [0, 1.5, 3]) {
@@ -1223,15 +1253,36 @@ const MapView = (() => {
     return around.size > 1 && [...around].some(isSmall);
   }
 
+  // Index of the dot a click chooses, or -1
   function dotAt(x, y) {
     return nearestDot(marked.dots.map((d) => T.apply(d.xy)), x, y, DOT_REACH);
   }
 
+  // Everything about a click that a quiz might go by, so that judging it needs no map:
+  //   x, y      where it was, in px
+  //   lng, lat  the place there, or at the edge of the globe if it was past that
+  //   offGlobe  whether it was too far past the edge to mean a place there. The Date
+  //             Line runs along both edges, so a click just past them has to count.
+  //   feature   the country or state right under it, or null
+  //   near      that, or else the closest one within reach, or null
+  //   ring      the tiny country whose ring it means, or null
+  //   dot       the nearest dot within reach, as marks() was given it, or null
+  //   crowded   whether it could mean several countries
+  //   kmPerPx   how many km a pixel is there
   function describe(event) {
     const [x, y] = d3.pointer(event, svg.node());
-    const at = base.projection.invert(T.invert([x, y]));
+    const point = T.invert([x, y]), nearest = base.ontoGlobe(point), at = base.projection.invert(nearest);
     if (!at || !isFinite(at[0]) || !isFinite(at[1])) return null;
-    return { x, y, lng: at[0], lat: at[1], feature: featureAt(x, y) };
+    const [lng, lat] = at, feature = featureAt(x, y), ring = ringAt(x, y), dot = marked.dots[dotAt(x, y)];
+    return {
+      x, y, lng, lat, feature,
+      offGlobe: Math.hypot(point[0] - nearest[0], point[1] - nearest[1]) * T.k > EDGE_REACH,
+      near: feature || featureNear(x, y, CLICK_REACH),
+      ring: ring && ring.feature,
+      dot: dot ? dot.given : null,
+      crowded: isCrowded(x, y),
+      kmPerPx: kmPerPx(lat, lng),
+    };
   }
 
   function kmPerPx(lat, lng) {
@@ -1355,6 +1406,59 @@ const MapView = (() => {
     return true;
   }
 
+  function setInsets(i) { insets = { top: 0, right: 0, bottom: 0, left: 0, ...i }; }
+
+  function setObstacles(boxes) { obstacles = boxes; }
+
+  function paint(p) {
+    painted = p;
+    stage.style.background = painted.sea || ""; // shows at the edges until a redraw
+    outdate();
+    requestRender();
+  }
+
+  // Everything that's put on the map goes through here. What is left out stays as
+  // it was.
+  //
+  // scene = {
+  //   map:       "world", "pacific" or "us". Changing it drops the paint and the
+  //              marks, and the view then never animates.
+  //   insets:    { top, right, bottom, left }, how many px of the map are covered at
+  //              each edge. The ones left out are 0.
+  //   obstacles: a function returning boxes [x0, y0, x1, y1] in px that labels
+  //              should keep clear of. It's called whenever they are arranged.
+  //   paint:     see "Canvas"
+  //   marks:     see "Dots, lines and labels"
+  //   view:      where to move the map, one of
+  //     { whole: true, right, below }
+  //     { box: [west, south, east, north], cover, pad, right, below }
+  //              fills the stage with the box, or shows all of it if `cover` is
+  //              false. A box of null is the whole map.
+  //     { look: { points, features, areas }, zoomLimit }
+  //              brings places into view, at most `zoomLimit` (6) times as large as
+  //              on the whole map. If there are none the map stays where it is.
+  //              `pad` is px to keep free all around, and `right` and `below` at
+  //              those edges, on top of the insets.
+  //   animate:   false to jump to the view
+  // }
+  //
+  // The order matters, and is the same however the scene is written: a view and
+  // marks are placed on the map that's showing, a view has to fit inside the
+  // insets, and labels go around the insets and the obstacles.
+  function show(scene) {
+    const { view } = scene;
+    let { animate = true } = scene;
+    if (scene.map && use(scene.map)) animate = false; // nothing to fly from
+    if (scene.insets) setInsets(scene.insets);
+    if (scene.obstacles) setObstacles(scene.obstacles);
+    if (scene.paint) paint(scene.paint);
+    if (scene.marks) marks(scene.marks);
+    if (!view) return;
+    if (view.whole) fitWhole({ ...view, animate });
+    else if (view.look) frame(view.look, { ...view, animate });
+    else fitView(view.box, { ...view, animate });
+  }
+
   // A still picture of the map for the home screen list.
   function thumbnail(target, { map = "world", view, paint = {}, lines = [], dots = [] }) {
     const live = base;
@@ -1388,17 +1492,10 @@ const MapView = (() => {
   }
 
   return {
-    init, use, getReady, marks, thumbnail, resize: () => resize(), dotAt, ringAt, isCrowded, featureNear, kmPerPx,
-    fitWhole, fitView, frame, comeCloser, hardToSee, isTiny,
+    init, show, getReady, thumbnail, resize: () => resize(), comeCloser, hardToSee, isTiny,
     // Is comeCloser() still on its way?
     isMoving: () => Boolean(moving || flight),
     isComingCloser: () => Boolean(flight && flight.closer),
-    paint(p) {
-      painted = p || {};
-      stage.style.background = painted.sea || ""; // shows at the edges until a redraw
-      outdate();
-      requestRender();
-    },
     features: (name) => bases[name].features,
     // Length in px a line has with the whole map in view
     wholeLength(points) {
@@ -1424,10 +1521,6 @@ const MapView = (() => {
       moveTo(f || (() => transform), true);
       if (!f) lastFrame = null;
     },
-    setInsets(i) { insets = { top: 0, right: 0, bottom: 0, left: 0, ...i }; },
-    // A function returning boxes [x0, y0, x1, y1] in px that labels should keep
-    // clear of
-    setObstacles(boxes) { obstacles = boxes; },
     // Whether the map can be moved and clicked, or only moved
     setInteractive(on, { explore = false } = {}) {
       interactive = on;

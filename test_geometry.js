@@ -1,6 +1,6 @@
 const fs=require('fs');
 // These are plain browser scripts, so load them as globals.
-for (const f of ['outlines.js','data.js','zones.js','geometry.js'])
+for (const f of ['outlines.js','data.js','countries.js','zones.js','geometry.js','judge.js','modes.js'])
   (0,eval)(fs.readFileSync(__dirname+'/'+f,'utf8').replace(/^const /gm,'var '));
 const find=(cat,n)=>POINT_QUIZZES[cat].find(x=>x.name===n);
 let fails=0;
@@ -207,8 +207,9 @@ eq('agriculture types',ZONE_MAPS.agriculture.zones.length,12);
 const countries=Object.values(COUNTRY_NAMES), ranked=Object.values(HDI_TIERS).flat();
 const strangers=(l)=>l.filter(n=>!countries.includes(n)), repeats=(l)=>l.filter((n,i)=>l.indexOf(n)!==i);
 eq('countries (193 UN members, 3 others, 4 territories)',countries.length,200);
-check('countries drawn as part of another: not listed, and the other one is',
-  MAP_MERGES.every(m=>!COUNTRY_NAMES[m.from]&&COUNTRY_NAMES[m.into]));
+const parts=Object.keys(COUNTRY_PARTS), wholes=Object.values(COUNTRY_PARTS).map(p=>p.of);
+check('parts of a country: none is a listed country itself',!parts.some(n=>countries.includes(n)),parts.filter(n=>countries.includes(n)).join());
+check('parts of a country: the country is a listed one',!strangers(wholes).length,strangers(wholes).join());
 eq('countries across continents',Object.values(CONTINENT_COUNTRIES).flat().length,countries.length);
 for (const [k,l] of [['continents',Object.values(CONTINENT_COUNTRIES).flat()],['HDI tiers',ranked],...Object.entries(WORLD_REGIONS)])
   check(`${k}: every name is a country, once`,!strangers(l).length&&!repeats(l).length,[...strangers(l),...repeats(l)].join());
@@ -223,14 +224,9 @@ eq('low HDI',HDI_TIERS['Low'].length,25);
 eq('without an HDI level',countries.filter(n=>!ranked.includes(n)).sort().join(', '),
   'Falkland Is., Greenland, Kosovo, Monaco, New Caledonia, North Korea, Puerto Rico, Taiwan, Vatican City');
 // The checkbox that leaves out small islands and city-states
-const without=(l)=>l.filter(n=>!SMALL_COUNTRIES.includes(n)).length;
 check('small countries: every name is a country, once',!strangers(SMALL_COUNTRIES).length&&!repeats(SMALL_COUNTRIES).length,
   [...strangers(SMALL_COUNTRIES),...repeats(SMALL_COUNTRIES)].join());
 eq('small countries',SMALL_COUNTRIES.length,35);
-eq('countries without the small ones',without(countries),165);
-eq('HDI countries without the small ones',without(ranked),159);
-eq('the same by continent',Object.entries(CONTINENT_COUNTRIES).map(([k,l])=>`${k} ${without(l)}`).join(', '),
-  'africa 49, asia 45, europe 39, north_america 16, south_america 13, oceania 3');
 for (const [k,l] of Object.entries(CITY_QUIZZES))
   check(`${k}: no repeated names`,new Set(l.map(c=>c.name)).size===l.length);
 const ids=CATEGORIES.flatMap(c=>[c.id,...(c.subs||[]).map(x=>x.id)]);
@@ -241,6 +237,23 @@ for (const id of ['general','mountains','rivers','deserts','bodies_of_water','re
   check(`first semester id "${id}" still exists`,ids.includes(id));
 // Those with subs are menus, and only quizzes have scores.
 check('"hdi" is a quiz, not its menu',!CATEGORIES.some(c=>c.id==='hdi'&&c.subs));
+
+console.log('\n--- COUNTRIES ON THE MAP ---');
+// Features as world-atlas has them. Some have no id.
+const counts=(name,id,want)=>eq(`${name} counts as`,countryOf({id,properties:{name}}),want);
+counts('Afghanistan','004','Afghanistan');
+counts('Kosovo',undefined,'Kosovo');
+counts('Somaliland',undefined,'Somalia');
+counts('N. Cyprus',undefined,'Cyprus');
+counts('Hong Kong','344','China');
+counts('Macao','446','China');
+counts('Åland','248','Finland');
+counts('Palestine','275','Israel');
+counts('Guam','316',null);
+eq('no feature counts as',countryOf(null),null);
+eq('a shortened name in full',countryName('Dem. Rep. Congo'),'Democratic Republic of the Congo');
+eq('a name that is not shortened',countryName('Chad'),'Chad');
+check('every shortened name is a country',!strangers(Object.keys(COUNTRY_FULL_NAMES)).length,strangers(Object.keys(COUNTRY_FULL_NAMES)).join());
 
 console.log('\n--- CITIES: the nearest dot is the right one ---');
 // Screen pixels per degree at which a dot 48 px away is still clickable.
@@ -285,10 +298,12 @@ strait('Danish Straits','Oresund, Copenhagen',55.7,12.7,ZOOMED_PX,true);
 strait('Strait of Gibraltar','Tarifa',36.0,-5.6,ZOOMED_PX,true);
 
 console.log('\n--- CLIMATE AND AGRICULTURE ZONES (class PDF) ---');
-const grids={}; for (const k in ZONE_MAPS) grids[k]=decodeZoneGrid(ZONE_MAPS[k].grid);
-for (const k in grids) check(`${k}: grid is 360 rows of 720 cells`,grids[k].length===360&&grids[k].every(r=>r.length===720));
+for (const k in ZONE_MAPS) {
+  const grid=decodeZoneGrid(ZONE_MAPS[k].grid);
+  check(`${k}: grid is 360 rows of 720 cells`,grid.length===360&&grid.every(r=>r.length===720));
+}
 function zone(map,id,label,lat,lng,want=true){
-  const got=zonesNear(grids[map],lat,lng).map(i=>ZONE_MAPS[map].zones[i].id);
+  const got=zonesAt(map,lat,lng).map(z=>z.id);
   check(`${id.padEnd(22)} ${label.padEnd(30)} want=${want?'IN ':'OUT'}`,got.includes(id)===want,`found ${got.join(', ')||'nothing'}`);
 }
 zone('climate','arid','central Sahara',24,8);
@@ -312,7 +327,7 @@ zone('climate','ice_cap','central Greenland',73,-40);
 zone('climate','highland','Tibet',32,88);
 zone('climate','arid','Amazon is not arid',-3.1,-60,false);
 zone('climate','tropical_rainy','Sahara is not rainy',24,8,false);
-eq('mid-Pacific has no zone',zonesNear(grids.climate,-30,-130).length,0);
+eq('mid-Pacific has no zone',zonesAt('climate',-30,-130).length,0);
 zone('agriculture','pastoral_nomadism','Sahara',21,8);
 zone('agriculture','shifting_cultivation','Amazon',-5,-62);
 zone('agriculture','wet_rice','Guangdong, China',23.5,113.5);
@@ -337,6 +352,121 @@ for (const [k,c] of Object.entries(US_CROPS)) {
 }
 check('no state left out of Name the crop is a listed one',NOT_ASKED_ABOUT_CROPS.every(s=>!wheat.has(s)&&!(s in US_CROPS.corn.states)));
 check('near misses are left out of Name the crop',['Ohio','Oregon'].every(s=>NOT_ASKED_ABOUT_CROPS.includes(s)));
+
+console.log('\n--- CLICKS, AS EACH KIND OF QUIZ JUDGES THEM ---');
+// A click as MapView.describe() returns it: in open water, unless it says otherwise.
+const click=(o={})=>({x:0,y:0,lng:0,lat:0,feature:null,near:o.feature||null,ring:null,dot:null,crowded:false,offGlobe:false,kmPerPx:WORLD_PX,...o});
+const at=(lat,lng,o)=>click({lat,lng,...o});
+const land=(name,id)=>({id,properties:{name}});
+// What judgeClick() says, in words. Hints aren't scored, so they can't have an `ok`.
+function say(v){
+  if(!v) return 'ignored';
+  if(v.hint) return `${'ok' in v?'scored, with a ':''}hint: ${v.hint}${v.closer?' (closer)':''}`;
+  const ok=v.ok===true?'right':v.ok===false?'wrong':'neither';
+  return `${ok}, ${v.picked===null?'nothing':v.picked&&v.picked.name||v.picked}${v.state?`, marks ${v.state}`:''}`;
+}
+const judged=(label,quiz,item,hit,want)=>eq(label,say(judgeClick({items:[],leftOut:[],...quiz},item,hit)),want);
+
+const waters={cat:{type:'point'},items:POINT_QUIZZES.bodies_of_water}, water=(n)=>find('bodies_of_water',n);
+const lines={cat:{type:'point'},items:POINT_QUIZZES.general};
+judged('Tigris, at Mosul',waters,water('Tigris River'),at(36.34,43.13),'right, Tigris River');
+judged('Euphrates, at Mosul',waters,water('Euphrates River'),at(36.34,43.13),'wrong, Tigris River');
+judged('Euphrates, in the Pacific',waters,water('Euphrates River'),at(-30,-130),'wrong, nothing');
+// Off Muscat, in the Arabian Sea and close enough to the Persian Gulf
+for (const items of [['Persian Gulf','Arabian Sea'],['Arabian Sea','Persian Gulf']].map(l=>l.map(water)))
+  judged(`Red Sea, off Muscat, ${items[0].name} first`,{...waters,items},water('Red Sea'),at(25,57.5),'wrong, Arabian Sea');
+judged('Atlantic, off the Azores',lines,find('general','Atlantic Ocean'),at(38.5,-28),'right, Atlantic Ocean');
+judged('Atlantic, on the Azores',lines,find('general','Atlantic Ocean'),at(38.5,-28,{feature:land('Portugal','620')}),'wrong, nothing');
+
+const straits={cat:{type:'waterway'},items:CHOKEPOINTS};
+judged('Suez Canal, at Ismailia',straits,cp('Suez Canal'),at(30.6,32.27),'right, Suez Canal');
+judged('Suez Canal, at Cairo, whole world',straits,cp('Suez Canal'),at(30.05,31.23),'right, Suez Canal');
+judged('Suez Canal, at Cairo, zoomed in',straits,cp('Suez Canal'),at(30.05,31.23,{kmPerPx:ZOOMED_PX}),'wrong, nothing');
+judged('Suez Canal, at Bab el-Mandeb',straits,cp('Suez Canal'),at(12.6,43.3),'wrong, Bab el-Mandeb Strait');
+
+const cities={cat:{type:'city'},items:CITY_QUIZZES.megacities}, [here,elsewhere]=cities.items;
+judged('a city, on its dot',cities,here,click({dot:{item:here}}),`right, ${here.name}`);
+judged('a city, on another dot',cities,here,click({dot:{item:elsewhere}}),`wrong, ${elsewhere.name}`);
+judged('a city, far from every dot',cities,here,click(),'hint: Click one of the dots.');
+
+const world={cat:{type:'country'}}, noSmall={...world,leftOut:SMALL_COUNTRIES}, country=(name)=>({name});
+const italy=land('Italy','380'), vatican=land('Vatican','336'), malta=land('Malta','470'), guam=land('Guam','316');
+const crowded='hint: Several countries are close together here. Pick one now. (closer)';
+judged('Italy, on Italy',world,country('Italy'),click({feature:italy}),'right, Italy');
+judged('Malta, on Italy',world,country('Malta'),click({feature:italy}),'wrong, Italy');
+judged('Malta, just beside it',world,country('Malta'),click({near:malta}),'right, Malta');
+judged('Malta, on its ring',world,country('Malta'),click({ring:malta,near:italy}),'right, Malta');
+judged('Italy, in open water',world,country('Italy'),click(),"hint: That's open water. Click a country.");
+judged('Italy, on Guam',world,country('Italy'),click({feature:guam}),"hint: This quiz doesn't include Guam.");
+judged('Italy, on a name with its own period',world,country('Italy'),click({feature:land('N. Mariana Is.','580')}),
+  "hint: This quiz doesn't include N. Mariana Is.");
+judged("Italy, on Vatican City's ring in Italy",world,country('Italy'),click({feature:italy,ring:vatican}),'right, Italy');
+judged("Vatican City, on its ring in Italy",world,country('Vatican City'),click({feature:italy,ring:vatican}),'right, Vatican City');
+judged("France, on Vatican City's ring in Italy",world,country('France'),click({feature:italy,ring:vatican}),'wrong, Vatican City');
+judged('Italy, on Italy where it is crowded',world,country('Italy'),click({feature:italy,crowded:true}),'right, Italy');
+judged('Malta, on Italy where it is crowded',world,country('Malta'),click({feature:italy,crowded:true}),crowded);
+judged('Malta, on its ring where it is crowded',world,country('Malta'),click({ring:malta,crowded:true}),crowded);
+judged('Italy, on Malta',world,country('Italy'),click({feature:malta}),'wrong, Malta');
+judged('Italy, on Malta when it is left out',noSmall,country('Italy'),click({feature:malta}),"hint: This quiz doesn't include Malta.");
+judged('France, on Italy when small ones are left out',noSmall,country('France'),click({feature:italy}),'wrong, Italy');
+
+const states={cat:{type:'state'}};
+judged('Utah, on Utah',states,country('Utah'),click({feature:land('Utah')}),'right, Utah');
+judged('Utah, on Nevada',states,country('Utah'),click({feature:land('Nevada')}),'wrong, Nevada');
+judged('Rhode Island, just beside it',states,country('Rhode Island'),click({near:land('Rhode Island')}),'right, Rhode Island');
+judged('Utah, off the coast',states,country('Utah'),click(),'hint: Click one of the states.');
+
+const regions={cat:{type:'region'}}, region=(name)=>({name,members:WORLD_REGIONS[name]}), usa=land('United States of America','840');
+judged('South Asia, on India',regions,region('South Asia'),click({feature:land('India','356')}),'right, India');
+judged('South Asia, on China',regions,region('South Asia'),click({feature:land('China','156')}),'wrong, China');
+judged('South Asia, in open water',regions,region('South Asia'),at(5,80),"hint: That's open water. Click a country.");
+judged('South Asia, on Guam',regions,region('South Asia'),click({feature:guam}),"hint: This quiz doesn't include Guam.");
+judged('Oceania, on Fiji',regions,region('Oceania'),at(-18,178,{feature:land('Fiji','242')}),'right, Fiji');
+judged('Oceania, in its waters',regions,region('Oceania'),at(-10,170),'right, nothing');
+judged('Oceania, in its waters past the Date Line',regions,region('Oceania'),at(-10,-150),'right, nothing');
+judged('Oceania, on Guam',regions,region('Oceania'),at(13.4,144.8,{feature:guam}),'right, nothing');
+judged('Oceania, on Hawaii',regions,region('Oceania'),at(20,-156,{feature:usa}),'wrong, United States');
+for (const [where,lat,lng] of [['off Japan',30,145],['off Peru',-10,-90],['off Africa',-10,60],['by Antarctica',-60,170]])
+  judged(`Oceania, ${where}`,regions,region('Oceania'),at(lat,lng),"hint: That's open water. Click a country.");
+judged("Caribbean, in Oceania's waters",regions,region('Caribbean'),at(-10,170),"hint: That's open water. Click a country.");
+
+const climate={cat:{type:'zone',dataKey:'climate'}}, climates=(id)=>ZONE_MAPS.climate.zones.find(z=>z.id===id);
+judged('Arid, in the Sahara',climate,climates('arid'),at(24,8),'right, Arid');
+judged('Semiarid, in the Sahara',climate,climates('semiarid'),at(24,8),'wrong, Arid');
+// Two zones are close enough there, and arid is the closer one.
+judged('Dry summer, at Los Angeles',climate,climates('dry_summer'),at(34.1,-118.2),'right, Dry summer subtropical');
+judged('Semiarid, at Los Angeles',climate,climates('semiarid'),at(34.1,-118.2),'wrong, Arid');
+judged('Arid, in the Pacific',climate,climates('arid'),at(-30,-130),"hint: There's no zone there. Click on land.");
+
+// The corn questions, with these states already found
+const crops=(...found)=>({cat:{type:'crop'},items:[{crop:US_CROPS.winter_wheat,state:'Kansas'},
+  ...Object.keys(US_CROPS.corn.states).map((_,i)=>({crop:US_CROPS.corn,state:found[i]||null}))]});
+const corn={crop:US_CROPS.corn}, onState=(n)=>click({feature:land(n)});
+eq('corn states found',statesFound(crops('Indiana','Iowa').items,US_CROPS.corn).join(),'Indiana,Iowa');
+judged('corn, on Kansas, found for wheat',crops('Iowa'),corn,onState('Kansas'),'right, Kansas, marks Kansas');
+judged('corn, on Nevada',crops(),corn,onState('Nevada'),'wrong, Nevada, marks Iowa');
+judged('corn, on Nevada, two found',crops('Illinois','Iowa'),corn,onState('Nevada'),'wrong, Nevada, marks Nebraska');
+judged('corn, on Iowa, found',crops('Iowa'),corn,onState('Iowa'),'hint: Iowa is already marked. Find another.');
+judged('corn, off the coast',crops(),corn,click(),'hint: Click one of the states.');
+
+// Past the edge of the globe. The place is the nearest one on it, which would often be
+// a right answer.
+const off=(lat,lng,o)=>at(lat,lng,{offGlobe:true,...o}), fiji=land('Fiji','242');
+judged('Date Line, past the edge',lines,find('general','International Date Line'),off(0,-179.999),'ignored');
+judged('Date Line, just past the edge',lines,find('general','International Date Line'),at(0,-179.999),'right, International Date Line');
+judged("Bering Sea, past the edge by another answer's dot",waters,water('Bering Sea'),off(58,-179.999,{dot:{at:[-178,58]}}),'ignored');
+judged('Bering Strait, past the edge',straits,cp('Bering Strait'),off(65.8,-179.999,{kmPerPx:1000}),'ignored');
+judged('a city, past the edge',cities,here,off(here.lat,here.lng),'ignored');
+judged('a city, past the edge by its dot',cities,here,off(0,179.999,{dot:{item:here}}),`right, ${here.name}`);
+judged('Fiji, past the edge',world,country('Fiji'),off(-17,179.999,{near:fiji,dot:{feature:fiji}}),'ignored');
+judged('Fiji, past the edge, on its ring',world,country('Fiji'),off(-17,179.999,{ring:fiji}),'right, Fiji');
+judged('Tonga, past the edge, on the ring of Fiji',world,country('Tonga'),off(-17,179.999,{ring:fiji}),'wrong, Fiji');
+judged('Fiji, past the edge where it is crowded',world,country('Fiji'),off(-17,179.999,{crowded:true}),'ignored');
+judged('Utah, past the edge',states,country('Utah'),off(39,-111,{near:land('Utah')}),'ignored');
+judged('Oceania, past the edge',regions,region('Oceania'),off(-10,179.999),'ignored');
+judged('South Asia, past the edge',regions,region('South Asia'),off(5,179.999),'ignored');
+judged('Subarctic, past the edge',climate,climates('subarctic'),off(66,179.999),'ignored');
+judged('corn, past the edge',crops(),corn,off(42,-93,{near:land('Iowa')}),'ignored');
 
 console.log('\n--- HOME SCREEN MAPS ---');
 // What the home map highlights has to be a right answer: every 10th of the way
@@ -366,6 +496,70 @@ const notStates=Object.keys(STATE_SPOTS).filter(n=>!NORTHEAST.includes(n));
 check('states named off the coast are real ones',!notStates.length,notStates.join());
 eq('waters the base map lacks',POINT_QUIZZES.bodies_of_water.filter(p=>p.inland).map(p=>p.name).sort().join(', '),
   'Aral Sea, Great Lakes, Lake Chad, Lake Victoria');
+
+console.log('\n--- THE KINDS OF QUIZ ---');
+const quizzes=Object.values(QUIZZES), none=(label,bad)=>check(label,!bad.length,bad.join());
+const idsOf=(l)=>l.map(q=>q.id);
+// A sub without one already stops modes.js from loading.
+none('every category and sub has a kind',idsOf(quizzes.filter(q=>!modeOf(q))));
+for (const [k,m] of Object.entries(MODES))
+  none(`${k}: has all that a kind needs`,['next','items','title','prompt','show','legend',...(m.choices?['answer']:['clicked'])]
+    .filter(f=>m[f]===undefined));
+none('every category has a map for the home screen',idsOf(CATEGORIES.filter(c=>!modeOf(c).overview)));
+none('every category that shows a number has one',idsOf(CATEGORIES.filter(c=>!modeOf(c).count&&
+  (/{n}/.test((c.meta||'{n}')+c.intro)||modeOf(c).subsArePlaces))));
+none('every category has a line under its name',idsOf(CATEGORIES.filter(c=>!c.meta&&!c.units)));
+none('a sub that stands for its category is one of its own',idsOf(CATEGORIES.filter(c=>c.main&&!c.subs.some(x=>x.id===c.main))));
+eq('titles',['megacities','climate_find','countries_all','countries_asia'].map(id=>QUIZZES[id].title).join('; '),
+  'Megacities; Climate regions, find the zone; All countries; Countries in Asia');
+
+// The checkbox for small countries. World regions always has them.
+eq('quizzes with the checkbox',idsOf(CATEGORIES.filter(c=>modeOf(c).countries)).join(),'countries,development');
+const numbered=quizzes.filter(q=>modeOf(q).count&&(!q.parent||modeOf(q).subsArePlaces));
+const numbers=(l,leftOut)=>l.map(q=>`${q.id} ${modeOf(q).count(q,leftOut)}`).join(', ');
+const [byName,others]=[true,false].map(yes=>numbered.filter(q=>Boolean(modeOf(q).countries)===yes));
+eq('countries',numbers(byName,[]),'countries 200, countries_all 200, countries_africa 54, countries_asia 48, countries_europe 45, '+
+  'countries_na 25, countries_sa 13, countries_oceania 15, development 191');
+eq('countries without the small ones',numbers(byName,SMALL_COUNTRIES),'countries 165, countries_all 165, countries_africa 49, '+
+  'countries_asia 45, countries_europe 39, countries_na 16, countries_sa 13, countries_oceania 3, development 159');
+const lists={...POINT_QUIZZES,...CITY_QUIZZES,climate:ZONE_MAPS.climate.zones,agriculture:ZONE_MAPS.agriculture.zones,
+  chokepoints:CHOKEPOINTS,regions:Object.keys(WORLD_REGIONS)};
+eq('other quizzes that show a number',idsOf(others).sort().join(),Object.keys(lists).sort().join());
+for (const leftOut of [[],SMALL_COUNTRIES]) {
+  const which=leftOut.length?', without small countries':'';
+  none(`the others have all that is in the data${which}`,idsOf(others.filter(q=>modeOf(q).count(q,leftOut)!==lists[q.id].length)));
+  none(`as many questions as each says${which}`,idsOf(numbered.filter(q=>
+    new Set(modeOf(q).items(q,leftOut).map(i=>i.name)).size!==modeOf(q).count(q,leftOut))));
+}
+none('no question about a country that is left out',idsOf(byName.filter(q=>
+  modeOf(q).items(q,SMALL_COUNTRIES).some(i=>SMALL_COUNTRIES.includes(i.name)))));
+none('every HDI question has the right answer',MODES.hdi.items(QUIZZES.hdi,[])
+  .filter(i=>!HDI_TIERS[MODES.hdi.answer(i)].includes(i.name)).map(i=>i.name));
+
+stateFeatures.set('Utah',land('Utah')); // indexFeatures() does this from the map
+const clicked=quizzes.filter(q=>!q.subs&&!modeOf(q).choices).map(cat=>{
+  const items=modeOf(cat).items(cat,[]);
+  return {id:cat.id,verdict:judgeClick({cat,items,leftOut:[]},items[0],at(0,0))};
+});
+none('judge.js knows every kind that is answered by clicking',idsOf(clicked.filter(q=>!q.verdict)));
+eq('the kinds that are',Object.keys(MODES).filter(k=>!MODES[k].choices).join(),'point,waterway,city,country,state,region,zone,crop');
+
+const dotted=quizzes.filter(q=>['city','waterway'].includes(q.type)); // the others need the map
+none('every city and chokepoint is named on the home map',idsOf(dotted.filter(q=>modeOf(q).overview(q,[]).marks.labels.length!==modeOf(q).count(q,[]))));
+
+const keyOf=(q)=>modeOf(q).key(q);
+// Columns are separated by |, and what is in one by /
+const read=(id)=>keyOf(QUIZZES[id]).columns.map(c=>c.map(({heading,swatches=[],text})=>
+  [heading,...swatches.map(s=>s.name),text].filter(Boolean).join('; ')).join(' / ')).join(' | ');
+eq('climate key',read('climate'),'Tropical; Tropical rainy; Tropical wet and dry | Dry; Semiarid; Arid | '+
+  'Warm Mid-Latitude; Dry summer subtropical; Humid subtropical; Marine west coast | '+
+  'Cold Mid-Latitude; Humid continental, warm summer; Humid continental, cool summer; Subarctic | '+
+  'Polar; Arctic; Ice cap / Mountains; Highland');
+eq('HDI key',read('development'),'Very high, 0.800 and up | High, 0.700 to 0.799 | Medium, 0.550 to 0.699 | Low, below 0.550 | Not in this quiz');
+const swatches=[...Object.values(MODES).flatMap(m=>m.legend||[]),
+  ...CATEGORIES.filter(c=>modeOf(c).key).flatMap(c=>keyOf(c).columns.flat().flatMap(x=>x.swatches||[]))];
+none('every color in a legend or key is a zone\'s own or in style.css',
+  swatches.filter(({color:c})=>!/^#[0-9a-f]{6}$/.test(c)&&!css.includes(`--${c}:`)).map(s=>`${s.name}: ${s.color}`));
 
 console.log(fails? `\n${fails} FAILURE(S)` : '\nAll checks passed.');
 process.exit(fails?1:0);
