@@ -376,7 +376,7 @@ function finish() {
   $("stage").classList.remove("picking", "answered");
   $("dock").hidden = true;
   showScreen("results", titleOf(quiz));
-  showLegend(mode.legend);
+  showLegend(legendOf(cat));
 
   const looks = missed.map((m) => m.look).filter(Boolean);
   const points = looks.flatMap((l) => l.points || []), features = looks.flatMap((l) => l.features || []);
@@ -661,7 +661,7 @@ function showScreen(name, title) {
   for (const id of ["home", "menu", "results"]) $(id).hidden = id !== name;
   if (name !== "menu") $("key").hidden = true;
   showLegend(null);
-  MapView.show({ obstacles: () => [] });
+  MapView.show({ obstacles: () => boxesOf(["zoom"]) });
   document.title = title ? `${title} | APHG Map Test` : "APHG Map Test";
 
   setUpMap();

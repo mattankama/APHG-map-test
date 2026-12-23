@@ -165,6 +165,19 @@ Names that would overlap are left out until there's room, and the first ones lis
 win. All 52 state names fit in a 1366×768 window. That depends on the order they
 are listed in (north to south) and on `STATE_SPOTS`, so check after changing either.
 
+## Names on answers
+
+After an answer, the name of a country, state or desert must not hide it. `labelArea()`
+and `showDesert()` give the label `around`, and `spotsAround()` in `map.js` puts it on the
+place only if that hides less than a third of it at that scale (`MOST_HIDDEN`). Otherwise
+it goes just outside the edge, at sea if it can. During a question it may also go on a
+neighbor, because the place it names stands out: it's gold, or in the multiple-choice
+quizzes it has an outline. On the results map nothing does, so there the name of a country
+or state is on its own place or at sea, or left out. A desert's can still go beside it.
+
+Names keep clear of the dock and the zoom buttons in a quiz too: `showScreen()` sets the
+zoom buttons as the obstacles, and the other screens then set their own.
+
 ## Drawing speed
 
 The map has to move smoothly in Firefox on a 4K screen and on a school
@@ -294,6 +307,13 @@ points.** Both were tried. They looked wrong on the home map: the Sahara had squ
 corners, and the Nile had no bend in Sudan. They also scored wrong: Ankara counted as
 the Mediterranean, the Atlantic off Florida as the Pacific, and the upper Congo as a
 miss. Use the place's real shape, for drawing and for scoring.
+
+The user wants the deserts quiz to show the whole desert, right or wrong, and never a dot.
+`showDesert()` in `modes.js` paints it: gold with an outline right after a miss, and then
+in the answer's color for the rest of the quiz and on the results map. That goes for
+Siberia and the Sahel too. Its legend is the one for areas, which is why `legend` in
+`MODES` can be a function. The red cross where they clicked is still there after a miss.
+Missed seas are still dots.
 
 `outlines.js` has them: `OUTLINES` (lists of rings) and `COURSES` (rivers, source to
 mouth, with the Marañón ending where it joins the Amazon), all `[lat, lng]`. `data.js`

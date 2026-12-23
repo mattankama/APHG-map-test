@@ -23,8 +23,11 @@
   --map-target: var(--accent-gold);
   --map-correct: var(--band-forest);
   --map-wrong: var(--error);
-  --map-correct-area: #aac0ae;
-  --map-wrong-area: #eab3a8;
+  /* One pale and one strong, so that color-blind students can tell them apart by
+     lightness: 25 and 27 (CIE76) with protanopia and deuteranopia. Below 10 they look
+     alike. Paler than this, the green is too close to white land. */
+  --map-correct-area: #bcd0c1;
+  --map-wrong-area: #d98272;
 
   /* Development levels, highest first */
   --hdi-1: #33553c;

@@ -615,6 +615,17 @@ none('every HDI question has the right answer',MODES.hdi.items(QUIZZES.hdi,[])
 eq('choices in the middle of a sentence',ZONE_MAPS.agriculture.zones.slice(-4).map(z=>lowerFirst(z.name)).join('; '),
   'livestock ranching; Mediterranean; commercial gardening; little or no agriculture');
 
+// The list of misses says what was right, not only what was asked.
+const titled=(kind,item)=>MODES[kind].title(item);
+eq('HDI misses name the level',['Cambodia','Norway','Chad']
+  .map(name=>titled('hdi',{name})).join('; '),'Cambodia (medium); Norway (very high); Chad (low)');
+eq('crop misses name the crops',['South Dakota','Kansas','Illinois','Utah'].map(name=>titled('crop-choice',{name})).join('; '),
+  'South Dakota (corn and spring wheat); Kansas (corn and winter wheat); Illinois (corn); Utah (none of these)');
+// Deserts are painted, so their legend is for areas. The rest of that kind are dots and lines.
+eq('quizzes about places whose answers are areas',idsOf(quizzes.filter(q=>q.type==='point'&&legendOf(q)===AREAS_LEGEND)).join(),'deserts');
+eq('and the ones that are dots and lines',quizzes.filter(q=>q.type==='point'&&legendOf(q)===MARKS_LEGEND).length,
+  quizzes.filter(q=>q.type==='point').length-1);
+
 stateFeatures.set('Utah',land('Utah')); // indexFeatures() does this from the map
 const clicked=quizzes.filter(q=>!q.subs&&!modeOf(q).choices).map(cat=>{
   const items=modeOf(cat).items(cat,[]);
@@ -651,7 +662,7 @@ eq('climate key',read('climate'),'Tropical; Tropical rainy; Tropical wet and dry
   'Cold Mid-Latitude; Humid continental, warm summer; Humid continental, cool summer; Subarctic | '+
   'Polar; Arctic; Ice cap / Mountains; Highland');
 eq('HDI key',read('development'),'Very high, 0.800 and up | High, 0.700 to 0.799 | Medium, 0.550 to 0.699 | Low, below 0.550 | Not in this quiz');
-const swatches=[...Object.values(MODES).flatMap(m=>m.legend||[]),
+const swatches=[...quizzes.filter(q=>!q.subs).flatMap(q=>legendOf(q)||[]),
   ...CATEGORIES.filter(c=>modeOf(c).key).flatMap(c=>keyOf(c).columns.flat().flatMap(x=>x.swatches||[]))];
 none('every color in a legend or key is a zone\'s own or in style.css',
   swatches.filter(({color:c})=>!/^#[0-9a-f]{6}$/.test(c)&&!css.includes(`--${c}:`)).map(s=>`${s.name}: ${s.color}`));

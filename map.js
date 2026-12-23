@@ -36,6 +36,7 @@ const MapView = (() => {
   // px: a click could mean either of two dots that are closer together than the first
   // number, if it's almost as near to one as to the other, to within the second.
   const DOTS_TOGETHER = 16, DOTS_ALIKE = 6;
+  const MOST_HIDDEN = 1 / 3;         // how much of a place its own name may hide
   const TINY = 3.5;                  // base units, about 1.2 degrees: gets a ring
   const CLOSE_UP = 22;               // base units, about 8 degrees: comeCloser() shows this much each way
 
@@ -315,6 +316,7 @@ const MapView = (() => {
       },
       zones: new Map(),
       fills: new WeakMap(),
+      places: new WeakMap(),
     };
   }
 
@@ -439,8 +441,10 @@ const MapView = (() => {
   // ---------------------------------------------------------
 
   // paint = {
-  //   fills:  [[feature, color], ...]
-  //   zones:  [{ areas, color, outline }, ...]   from ZONE_MAPS
+  //   fills:  [[feature, color, outline], ...]
+  //   zones:  [{ areas, color, outline, border }, ...]   areas from ZONE_MAPS, or like them
+  //           An `outline` is a bold line in ink, for what a question is about. A
+  //           `border` is a thin one that keeps neighbors of the same color apart.
   //   softBorders: true to let painted colors dominate
   //   sea:    override, for the bodies of water preview
   // }
@@ -505,7 +509,7 @@ const MapView = (() => {
     if (paint.zones && paint.zones.length) {
       c.save();
       c.clip(detail.land); // traced zones run past the coast on purpose
-      paint.zones.forEach(({ color, outline }, i) => {
+      paint.zones.forEach(({ color, outline, border }, i) => {
         const zone = detail.zones[i];
         c.fillStyle = c.strokeStyle = color;
         c.lineWidth = 0.6 * px; // hides hairline gaps between neighbors
@@ -514,6 +518,10 @@ const MapView = (() => {
         if (outline) {
           c.strokeStyle = colors.ink;
           c.lineWidth = Math.min(2.6, 1 + w / 700) * px; // lighter on phones
+          c.stroke(zone);
+        } else if (border) {
+          c.strokeStyle = colors.ink;
+          c.lineWidth = 0.9 * px;
           c.stroke(zone);
         }
       });
@@ -526,6 +534,10 @@ const MapView = (() => {
     c.strokeStyle = colors.coast;
     c.lineWidth = 0.8 * px;
     c.stroke(detail.edge);
+
+    c.strokeStyle = colors.ink;
+    c.lineWidth = 1.6 * px;
+    for (const [feature, , outline] of paint.fills || []) if (outline) c.stroke(b.shape(feature).path);
   }
 
   function draw(...args) {
@@ -784,12 +796,15 @@ const MapView = (() => {
   // marks = {
   //   dots:   [{ at: [lng, lat], cls, r, feature }]
   //   lines:  [{ path: [[lng, lat], ...], cls }]
-  //   labels: [{ at: [lng, lat], text, cls, keep, gap, centered, onLine, inside, aside }]
+  //   labels: [{ at: [lng, lat], text, cls, keep, gap, centered, onLine, around, inside, aside }]
   // }
   // `keep` labels always show; others are dropped where they'd collide.
   // A label goes beside its place, on whichever side is free, `gap` px away (12
   // if left out). A `centered` one goes on the place itself, and an `onLine` one
   // above or below it, for a line that runs left to right.
+  // One that goes `around` a place ({ features } or { areas }, as in a view's `look`)
+  // is on it like a centered one, unless it would hide too much of it at this scale.
+  // Then it's just outside the edge.
   // One that is wider than the feature it belongs `inside` goes to `aside`
   // ([lng, lat]) instead, with a line between the two.
   // A dot with a `feature` is a ring around a tiny country. It goes away once
@@ -798,6 +813,7 @@ const MapView = (() => {
   // A dot can have other fields too. describe() hands back the dot as it was given.
   function marks({ dots = [], lines = [], labels = [] } = {}) {
     labels = labels.map((l) => ({ ...l, xy: l.xy || base.projection(l.at) })).filter((l) => l.xy).map((l) => {
+      if (l.around) return { ...l, place: placeOf(l.around) };
       if (!l.inside) return l;
       const [x0, y0, x1, y1] = base.shape(l.inside).main;
       return { ...l, room: [x1 - x0, y1 - y0], isOut: false, home: l.xy, away: l.aside && base.projection(l.aside) };
@@ -810,6 +826,38 @@ const MapView = (() => {
       labels,
     };
     renderMarks();
+  }
+
+  // What a label `around` a place has to know about it, in base units:
+  //   edge   the outline of its largest part, as GeoJSON
+  //   box    the box around that
+  //   parts  the boxes of its other parts, such as Corsica
+  //   inner  points spread evenly over the largest part
+  function placeOf({ features = [], areas = [] }) {
+    const key = features[0] || areas[0];
+    if (!base.places.has(key)) {
+      const rings = [...features.flatMap((f) => base.shape(f).rings.map((r) => r.points)),
+                     ...areas.flatMap((a) => a.rings.map((r) => r.map((p) => base.projection(p))))];
+      const main = d3.greatest(rings, (r) => Math.abs(d3.polygonArea(r)));
+      const box = boundsOf([{ points: main }]), [x0, y0, x1, y1] = box, steps = d3.range(0.025, 1, 0.05);
+      const points = simplify({ points: main, closed: true }, Math.max(x1 - x0, y1 - y0) / 200);
+      base.places.set(key, {
+        box,
+        edge: { type: "LineString", coordinates: [...points, points[0]] },
+        parts: rings.filter((r) => r !== main).map((r) => boundsOf([{ points: r }])),
+        inner: d3.cross(steps, steps, (i, j) => [x0 + (x1 - x0) * i, y0 + (y1 - y0) * j])
+          .filter((p) => d3.polygonContains(points, p)),
+      });
+    }
+    return base.places.get(key);
+  }
+
+  // The scale from which a name in the middle of its place hides little enough of it.
+  // The name hides each point up to the scale that moves the point out from under it.
+  function roomyFrom({ place, xy: [x, y], width: w, size }) {
+    const across = w / 2 + 2, down = size * 0.62; // with the white around the letters
+    const scales = place.inner.map(([px, py]) => Math.min(across / Math.abs(px - x), down / Math.abs(py - y)));
+    return d3.quantile(scales, 1 - MOST_HIDDEN) || 0;
   }
 
   const isShown = (dot) => dot.size * T.k < dot.r * 3.6;
@@ -885,12 +933,18 @@ const MapView = (() => {
     Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
     Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 
-  // Boxes around dots and along lines, so names don't sit on their own river
+  // Boxes around dots and along lines, so names don't sit on their own river, and
+  // around places that are too small for their names. Those have the label as `of`.
   function marksInTheWay() {
     const boxes = marked.dots.filter(isShown).map((d) => {
       const [x, y] = T.apply(d.xy);
       return [x - d.r, y - d.r, x + d.r, y + d.r];
     });
+    for (const l of marked.labels) {
+      if (!l.place || T.k >= l.roomy) continue;
+      const [x0, y0, x1, y1] = l.place.box;
+      boxes.push(Object.assign([...T.apply([x0, y0]), ...T.apply([x1, y1])], { of: l }));
+    }
     for (const { points, cls } of marked.lines) {
       if (/reference|leader/.test(cls)) continue;
       d3.pairs(points.map((p) => T.apply(p)), ([x0, y0], [x1, y1]) => {
@@ -907,8 +961,54 @@ const MapView = (() => {
   // How far up or down a name can go in a feature of this size, in px
   const slide = (room, size) => Math.max(0, Math.min(height, (room[1] * T.k - size) / 2));
 
+  // Spots just outside the edge of a place, and at least `gap` px from its middle: level
+  // with that, below and above it, and then a line higher and lower at its sides. Each
+  // ends with the side it's on. With `side`, only the ones there.
+  function besideOf({ place, xy: [x, y], width: w, size, gap = 0, side }) {
+    const clear = 7, far = 1e5;
+    // How far the place reaches between two heights, or two distances from its middle
+    const reach = (from, to) => d3.geoPath(d3.geoIdentity().scale(T.k).translate([-x * T.k, -y * T.k])
+      .clipExtent([from, to])).bounds(place.edge);
+    const level = (off) => {
+      const [[left], [right]] = reach([-far, off - size / 2], [far, off + size / 2]);
+      if (off && !isFinite(left)) return []; // it doesn't reach that far up or down
+      return [["start", Math.max(gap, right + clear), off + size * 0.35, "right"],
+              ["end", Math.min(-gap, left - clear), off + size * 0.35, "left"]];
+    };
+    const upright = () => {
+      const [[, top], [, bottom]] = reach([-w / 2, -far], [w / 2, far]);
+      return [["middle", 0, Math.max(gap, bottom + clear) + size * 0.7, "below"],
+              ["middle", 0, Math.min(-gap, top - clear), "above"]];
+    };
+    const spots = side === "below" || side === "above" ? upright()
+      : [...level(0), ...(side ? [] : upright()), ...level(-1.2 * size), ...level(1.2 * size)];
+    return side ? spots.filter((spot) => spot[3] === side) : spots;
+  }
+
+  // Whether a name there would be at sea (0), partly on some coast (1) or on a neighbor (2)
+  const landUnder = ([x0, y0, x1, y1]) =>
+    Math.min(2, d3.range(5).filter((i) => featureAt(x0 + (x1 - x0) * i / 4, (y0 + y1) / 2)).length);
+
+  // For a label `around` a place. It's on the place if that leaves enough of it to see,
+  // and otherwise beside it, at sea if possible. A country's or state's name on a neighbor
+  // could be taken for the neighbor's, so only a `keep` label goes there: its place is the
+  // one that's highlighted. While the map moves it stays on its `side`, "on" being the
+  // place itself.
+  function spotsAround(l) {
+    const { size, side, isOut } = l, anywhere = l.keep || !l.around.features, half = l.width / 2 + 8, [x] = T.apply(l.xy);
+    // The longest names are pushed sideways if they'd stick out of the map.
+    const push = Math.max(insets.left + half, Math.min(width - insets.right - half, x)) - x;
+    const onPlace = ["middle", Math.abs(push) < half ? push : 0, size * 0.35, "on"];
+    if (side) return side === "on" ? [onPlace] : besideOf(l);
+    const beside = besideOf(l).map((spot) => ({ spot, land: landUnder(boxAt(l, spot)) }));
+    const spots = d3.sort(beside.filter(({ land }) => anywhere || land < 2), ({ land }) => land).map(({ spot }) => spot);
+    return !isOut ? [onPlace, ...spots] : anywhere ? spots : [...spots, onPlace];
+  }
+
   // Where a label may go, best first: [text-anchor, dx, dy]
-  function spotsOf({ gap = 12, size, centered, onLine, room, isOut, home, away }) {
+  function spotsOf(l) {
+    const { gap = 12, size, centered, onLine, room, isOut, home, away } = l;
+    if (l.place) return spotsAround(l);
     // At the end of its line: after it to the east, on top of it elsewhere
     if (isOut) return [away[0] > home[0] ? ["start", 4, size * 0.33] : ["middle", 0, -5]];
     // In the middle of its feature, or higher or lower where a neighbor's name
@@ -936,6 +1036,7 @@ const MapView = (() => {
   // A name whose place is off the map is fine out there: it's ready to be
   // dragged into view.
   function bestSpot(l, spots, taken, inTheWay) {
+    const parts = l.place ? l.place.parts.map((b) => [...T.apply([b[0], b[1]]), ...T.apply([b[2], b[3]])]) : [];
     const area = [insets.left + 6, insets.top + 6, width - insets.right - 6, height - insets.bottom - 6];
     const [x, y] = T.apply(l.xy), away = !l.keep && (x < 0 || y < 0 || x > width || y > height);
     let best = null;
@@ -944,7 +1045,9 @@ const MapView = (() => {
       const unseen = away && !overlap(box, [0, 0, width, height]);
       const outside = unseen ? 0 : (box[2] - box[0]) * (box[3] - box[1]) - overlap(box, area);
       const blocked = outside * 4 + d3.sum(taken, (b) => overlap(box, b)) * 3;
-      const cost = blocked + (l.centered ? 0 : d3.sum(inTheWay, (b) => overlap(box, b)));
+      // Its own place is only in the way of a name that would go on it.
+      const cost = blocked + (l.centered ? 0 : d3.sum(inTheWay, (b) => (b.of === l && spot[3] !== "on" ? 0 : overlap(box, b)))) +
+        (spot[3] !== "on" ? d3.sum(parts, (b) => overlap(box, b)) : 0);
       if (!best || cost < best.cost - 0.5) best = { spot, box, blocked, cost };
       if (cost < 0.5) break;
     }
@@ -952,8 +1055,8 @@ const MapView = (() => {
   }
 
   function putLabel(l, spot, shown) {
-    const [anchor, dx, dy] = spot;
-    Object.assign(l, { spot, dx, dy, shown });
+    const [anchor, dx, dy, side] = spot;
+    Object.assign(l, { spot, dx, dy, side, shown, putAt: T.k });
     setStyle(l.node, "textAnchor", anchor);
     setStyle(l.node, "display", shown ? "" : "none");
   }
@@ -968,12 +1071,23 @@ const MapView = (() => {
       const w = l.node.getComputedTextLength(); // 0 if the map is hidden
       if (w) measured.set(keyOf(l), { width: w, size: parseFloat(getComputedStyle(l.node).fontSize) || 15 });
     }
-    for (const l of marked.labels) Object.assign(l, measured.get(keyOf(l)) || { width: 0, size: 15 });
+    for (const l of marked.labels) {
+      Object.assign(l, measured.get(keyOf(l)) || { width: 0, size: 15 });
+      if (l.place) l.roomy = roomyFrom(l);
+    }
   }
 
-  // For a label that belongs inside a feature: moves it out or back in, whichever
-  // suits the scale. Returns whether it needs a new spot.
+  // For a label that belongs inside or around a place: moves it out or back in,
+  // whichever suits the scale. Returns whether it needs a new spot.
   function resettle(l) {
+    if (l.place) {
+      const isOut = T.k < l.roomy;
+      if (isOut !== l.isOut) l.side = null;
+      // One beside its place has to keep up with the edge.
+      else if (l.side === "on" || l.putAt === T.k) return false;
+      Object.assign(l, { isOut, spot: null });
+      return true;
+    }
     if (!l.room) return false;
     const isOut = Boolean(l.away) && l.width > l.room[0] * T.k;
     const fits = isOut || !l.spot || Math.abs(l.dy - l.size * 0.35) <= slide(l.room, l.size) + 1;
@@ -993,9 +1107,12 @@ const MapView = (() => {
     const taken = [...covered], inTheWay = marksInTheWay();
     for (const l of ranked) {
       resettle(l);
+      const { side } = l;
+      l.side = null; // free to change now
       // Where someone has moved the map themselves, a name stays on the side of
       // its dot it was on if it can, so that letting go doesn't shuffle them.
-      const spots = l.spot && !lastFrame ? [l.spot, ...spotsOf(l)] : spotsOf(l);
+      let spots = l.spot && !lastFrame ? [l.spot, ...spotsOf(l)] : spotsOf(l);
+      if (side && !lastFrame) spots = d3.sort(spots, (spot) => (spot[3] === side ? 0 : 1));
       const best = bestSpot(l, spots, taken, inTheWay);
       putLabel(l, best.spot, l.keep || best.blocked < 0.5);
       if (l.shown) taken.push(best.box);
@@ -1014,7 +1131,7 @@ const MapView = (() => {
     const place = (l) => {
       inTheWay = inTheWay || marksInTheWay();
       const best = bestSpot(l, spotsOf(l), [...covered, ...taken], inTheWay);
-      putLabel(l, best.spot, best.blocked < 0.5);
+      putLabel(l, best.spot, l.keep || best.blocked < 0.5);
       if (l.shown) taken.push(best.box);
     };
     for (const l of ranked) {

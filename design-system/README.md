@@ -76,7 +76,11 @@ This app's own:
   illustrations, icons for categories, or cards around it.
 - **Color belongs to the map.** The system keeps color off controls. Here color
   is data (zones, development levels, crops) or the state of an answer, and
-  it is never the only signal: a wrong answer also gets a cross and words.
+  it is never the only signal: a wrong answer also gets a cross and words. Areas that
+  were right or wrong differ in lightness, for color-blind students. `node test_design.js`
+  measures that.
+- **An ink outline marks the area in question**: a zone, a desert after a miss, or the
+  country or state of a multiple-choice question once it's answered.
 - **No product name or logo.** The headline says what the page is for. The
   system's Wordmark component is not used. The browser tab has an icon,
   `favicon.svg`, but it stays off the page.
@@ -108,7 +112,7 @@ These live in the `:root` block of `style.css`.
 | `--map-waterline`, `--map-graticule` | Lines around coasts, latitude and longitude |
 | `--map-target` | What a question is about, or the right answer after a miss |
 | `--map-correct`, `--map-wrong` | Dots, lines and marks once answered |
-| `--map-correct-area`, `--map-wrong-area` | The same for whole countries and states |
+| `--map-correct-area`, `--map-wrong-area` | The same for whole countries, states and deserts |
 | `--hdi-1` to `--hdi-4` | Very high, high, medium, low development |
 | `--crop-corn`, `--crop-wheat`, `--crop-both` | US crops |
 | `--region-gold`, `-rose`, `-brown`, `-sage`, `-violet` | World regions on the home map. Neighboring regions never share one. Sage also marks the Sahel and Siberia, which aren't deserts |
