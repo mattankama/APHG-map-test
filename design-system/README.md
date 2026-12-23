@@ -80,7 +80,8 @@ This app's own:
   were right or wrong differ in lightness, for color-blind students. `node test_design.js`
   measures that.
 - **An ink outline marks the area in question**: a zone, a desert after a miss, or the
-  country or state of a multiple-choice question once it's answered.
+  country or state of a multiple-choice question, before and after it's answered. Gold
+  alone isn't enough there, because corn states are gold too.
 - **No product name or logo.** The headline says what the page is for. The
   system's Wordmark component is not used. The browser tab has an icon,
   `favicon.svg`, but it stays off the page.

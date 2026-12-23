@@ -187,8 +187,8 @@ zoom buttons as the obstacles, and the other screens then set their own.
 The map has to move smoothly in Firefox on a 4K screen and on a school
 Chromebook, and neither can redraw it every frame. In `map.js`:
 
-- **Levels of detail.** Coasts, borders and zones are simplified for each power
-  of two of the scale (`levelFor()`, `detailed()`). Levels are made when first
+- **Levels of detail.** Coasts, borders, zones and the ink outline of a country or
+  state are simplified for each power of two of the scale (`levelFor()`, `detailed()`). Levels are made when first
   needed, or in idle time (`doChores()`), and never while the map moves: until
   the right one is ready, the closest there is has to do. Clicks and scoring use
   the full outlines in `shape(f)`, not these.

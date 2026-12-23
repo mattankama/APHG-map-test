@@ -193,16 +193,17 @@ function labelArea(feature, name) {
 }
 
 // After a multiple-choice question. The others with the same answer have the same color
-// for good, so for the moment this one also has an outline.
+// for good, so for the moment this one keeps its outline.
 function showAnswerColor(features, name) {
   quiz.now = nothing();
   for (const f of features) quiz.shown.fills.set(f, color(name));
   quiz.now.fills.push(...features.map((f) => [f, color(name), true]));
 }
 
-// Highlights the country or state a multiple-choice question is about
+// Highlights the country or state a multiple-choice question is about. The outline tells it
+// from those already answered: corn has the same gold.
 function askAbout(features) {
-  quiz.now.fills.push(...features.map((f) => [f, color("map-target")]));
+  quiz.now.fills.push(...features.map((f) => [f, color("map-target"), true]));
   markIfTiny(features[0], "target");
   const isSmall = MapView.wholeSize(features[0]) < 22;
   MapView.show({ view: isSmall ? { look: lookOf(features[0]), zoomLimit: 3.5 } : startView() });

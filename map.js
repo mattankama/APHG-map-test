@@ -316,6 +316,7 @@ const MapView = (() => {
       },
       zones: new Map(),
       fills: new WeakMap(),
+      outlines: new WeakMap(),
       places: new WeakMap(),
     };
   }
@@ -422,6 +423,24 @@ const MapView = (() => {
     return b.zones.get(key);
   }
 
+  // The outline of a country or state. Islands only a few px wide go without: lots of
+  // them, as in Canada, would run together into a black mass.
+  function outlineOf(b, feature) {
+    if (!b.outlines.has(feature)) {
+      const { rings, parts } = b.shape(feature);
+      b.outlines.set(feature, detailed(function* (level) {
+        const out = [];
+        for (const [i, [x0, y0, x1, y1]] of parts.entries()) {
+          if (Math.max(x1 - x0, y1 - y0) * level < 5) continue;
+          out.push({ points: simplify(rings[i], slack(level, 0.35)), closed: true });
+          yield;
+        }
+        return toPath2D(out);
+      }));
+    }
+    return b.outlines.get(feature);
+  }
+
   // Colored countries and states as few paths as possible. Only neighbors in the
   // list go together, because later ones are painted over earlier ones.
   function fillsOf(b, fills) {
@@ -450,16 +469,19 @@ const MapView = (() => {
   // }
 
   // Everything in a paint that comes in levels of detail
-  const layersOf = (b, paint) => [b.land, b.coast, b.borders, ...(paint.zones || []).map((z) => zonePath(b, z.areas))];
+  const layersOf = (b, { zones = [], fills = [] }) => [b.land, b.coast, b.borders,
+    ...zones.map((z) => zonePath(b, z.areas)),
+    ...fills.filter(([, , outline]) => outline).map(([feature]) => outlineOf(b, feature))];
 
   // The paths draw() needs for a stage at transform t. Where there's no time to
   // make a level of detail, `pick` is "near", and then `exact` can be false.
   function detailFor(b, t, w, h, paint, pick = "at", level = levelFor(t.k)) {
     const layers = layersOf(b, paint);
-    const [land, coast, borders, ...zones] = layers.map((l) => l[pick](level));
+    const [land, coast, borders, ...others] = layers.map((l) => l[pick](level));
+    const zones = others.splice(0, (paint.zones || []).length);
     return {
       land: land.fill(t, w, h, 2), edge: land.edge(t, w, h, 2), borders: borders(t, w, h, 2),
-      coast: coast(t, w, h, 16, minIsland(t.k)), zones, fills: fillsOf(b, paint.fills || []),
+      coast: coast(t, w, h, 16, minIsland(t.k)), zones, outlines: others, fills: fillsOf(b, paint.fills || []),
       exact: layers.every((l) => l.has(level)),
     };
   }
@@ -535,9 +557,16 @@ const MapView = (() => {
     c.lineWidth = 0.8 * px;
     c.stroke(detail.edge);
 
+    // The color goes on again on top of the line, so that only the half outside the edge
+    // shows. The other half would cover most of a thin country, such as Chile.
     c.strokeStyle = colors.ink;
-    c.lineWidth = 1.6 * px;
-    for (const [feature, , outline] of paint.fills || []) if (outline) c.stroke(b.shape(feature).path);
+    c.lineWidth = 2.8 * px;
+    for (const outline of detail.outlines) c.stroke(outline);
+    for (const [feature, color, outline] of paint.fills || []) {
+      if (!outline) continue;
+      c.fillStyle = color;
+      c.fill(b.shape(feature).path);
+    }
   }
 
   function draw(...args) {
