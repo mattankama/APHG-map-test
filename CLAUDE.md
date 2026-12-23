@@ -175,6 +175,10 @@ neighbor, because the place it names stands out: it's gold, or in the multiple-c
 quizzes it has an outline. On the results map nothing does, so there the name of a country
 or state is on its own place or at sea, or left out. A desert's can still go beside it.
 
+Finding a spot takes a while, and the results can have 200 names. So while the map moves,
+those only keep up with the edge of their place, or disappear when another name gets in
+their way (`adjustLabels()`). They get new spots once it's still (`arrangeLabels()`).
+
 Names keep clear of the dock and the zoom buttons in a quiz too: `showScreen()` sets the
 zoom buttons as the obstacles, and the other screens then set their own.
 
