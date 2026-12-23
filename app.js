@@ -96,6 +96,29 @@ function quizPicture() {
 }
 
 // ------------------------------------------------------------
+// Double-taps
+//
+// The second tap lands on whatever has taken the place of what the first one pressed:
+// Next where the choices were, or a quiz's name where Quit was. So controls that have
+// only just appeared or moved ignore it. pick() and onMapClick() have rules of their own.
+// ------------------------------------------------------------
+let controlsMovedAt = -Infinity;
+const controlsMoved = () => { controlsMovedAt = performance.now(); };
+
+function ignoreDoubleTaps() {
+  // Keys press what has the focus, wherever that is, so they always count. The click
+  // itself doesn't tell: in Firefox, Enter on a link looks like the mouse.
+  let byKey = false;
+  document.addEventListener("keydown", () => { byKey = true; }, true);
+  document.addEventListener("pointerdown", () => { byKey = false; }, true);
+  document.addEventListener("click", (event) => {
+    if (byKey || event.timeStamp - controlsMovedAt >= DOUBLE_CLICK_MS || !event.target.closest("a, button, label")) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+}
+
+// ------------------------------------------------------------
 // Playing
 // ------------------------------------------------------------
 
@@ -140,6 +163,7 @@ function ask() {
   $("tally-position").textContent = `${quiz.index + 1} of ${quiz.items.length}`;
   showProgress(quiz.index);
 
+  if (!$("feedback").hidden) controlsMoved();
   $("feedback").hidden = true;
   $("dock").hidden = !mode.choices;
   if (mode.choices) {
@@ -271,6 +295,7 @@ function answer(verdict) {
     $("feedback-chose").textContent = chose ? sentence(`You chose ${chose}`) : "";
     $("next").textContent = quiz.index + 1 < quiz.items.length ? mode.next : "See results";
     $("feedback").hidden = $("dock").hidden = false;
+    controlsMoved();
     MapView.show({ insets: measureDock() });
   }
 
@@ -658,6 +683,7 @@ function showScreen(name, title) {
   const scroller = ONE_COLUMN.matches ? app : $("panel");
   if (app.dataset.screen === "home") homeScroll = scroller.scrollTop;
   app.dataset.screen = name;
+  if (changed) controlsMoved(); // not when the map has loaded: the home screen was already there
   for (const id of ["home", "menu", "results"]) $(id).hidden = id !== name;
   if (name !== "menu") $("key").hidden = true;
   showLegend(null);
@@ -726,7 +752,11 @@ const OUTSIDE_THE_STATES = new Set([
 function onKey(event) {
   if (!quiz || event.metaKey || event.ctrlKey || event.altKey) return;
   const onControl = event.target.closest("button, a");
-  if ((event.key === " " || event.key === "Enter") && !onControl && quiz.phase === "answered") {
+  if (event.repeat) {
+    // Held down since before the feedback came up. Next has the focus now, and Enter
+    // would press it.
+    if (event.key === "Enter" && event.target === $("next")) event.preventDefault();
+  } else if ((event.key === " " || event.key === "Enter") && !onControl && quiz.phase === "answered") {
     event.preventDefault();
     next();
   } else if (/^[1-4]$/.test(event.key) && quiz.mode.choices && quiz.phase === "asking") {
@@ -769,6 +799,7 @@ async function init() {
   $("zoom-in").addEventListener("click", () => MapView.zoomBy(1.8));
   $("zoom-out").addEventListener("click", () => MapView.zoomBy(1 / 1.8));
   $("zoom-all").addEventListener("click", () => MapView.show({ view: quiz ? { whole: true } : preview.view }));
+  ignoreDoubleTaps();
   document.addEventListener("keydown", onKey);
   window.addEventListener("hashchange", route);
   window.addEventListener("resize", onResize);

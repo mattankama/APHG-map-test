@@ -96,6 +96,12 @@ phone held sideways (the last rule in `style.css`) has no room for both, so ther
 the feedback replaces the choices, and says which one they picked
 (`#feedback-chose`).
 
+**The second tap of a double-tap must not press what the first one brought up**, such as
+Next where the choices were, or a quiz on the home screen where Quit was. Call
+`controlsMoved()` in `app.js` wherever controls appear or move; for 0.4 s after that they
+ignore the mouse and fingers, but not keys. The map and the choices have the same rule,
+in `onMapClick()` and `pick()`. A key held down counts once (`onKey()`).
+
 Map data is fetched at runtime from CDN: `world-atlas@2/countries-50m`
 (countries, keyed by ISO 3166-1 numeric) and `us-atlas@3/states-10m`
 (states, filtered down to 50 + DC + Puerto Rico). The 50m file lacks Tuvalu,
