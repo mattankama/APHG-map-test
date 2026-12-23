@@ -54,6 +54,7 @@
   /* Roles the system has no token for */
   --type-prompt: 400 28px/34px var(--font-serif);
   --type-prompt-phone: 400 26px/32px var(--font-serif);
+  --type-prompt-short: 400 20px/22px var(--font-serif); /* two lines are as tall as the Quit button */
   --type-meta: 400 14px/18px var(--font-sans);
   --type-map-label: 400 15px/18px var(--font-sans);
   --type-map-label-strong: 700 18px/22px var(--font-sans);
@@ -238,6 +239,7 @@ h1:focus { outline: none; } /* focused by script when the screen changes */
 .wrong #feedback-icon .no { display: inline; }
 #feedback-text { flex: 1; min-width: 0; }
 #feedback-detail { margin-top: 4px; }
+#feedback-chose { display: none; } /* the choices show it, if there's room for them */
 #feedback-key { font: var(--type-meta); color: var(--ink-muted); }
 
 #choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 18px 24px; }
@@ -398,4 +400,25 @@ h1:focus { outline: none; } /* focused by script when the screen changes */
 
 @media (hover: none) {
   #feedback-key { display: none; }
+}
+
+/* A phone held sideways, or a laptop zoomed in a lot: next to nothing around the map.
+   The choices are in one row, and the feedback takes their place. Last, because it goes
+   for every width. */
+@media (orientation: landscape) and (max-height: 480px) {
+  #bar { grid-template: "quit prompt tally" / auto 1fr auto; gap: 16px; min-height: 0; padding: 0 16px 5px; }
+  #prompt { font: var(--type-prompt-short); text-align: center; text-wrap: balance; }
+
+  #zoom { right: 16px; bottom: calc(var(--dock-height, 0px) + 8px); }
+  #feedback { flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 0; padding: 8px 16px; }
+  #feedback-icon { width: 24px; height: 24px; }
+  #feedback-title { font: var(--type-body-strong); }
+  #feedback-detail, #feedback-chose { display: inline; }
+  #next { flex: none; }
+
+  #feedback:not([hidden]) + #choices { display: none; }
+  #choices { grid-template-columns: repeat(4, auto); gap: 8px; padding: 8px 16px; }
+  #choices:has(#check) { grid-template-columns: repeat(5, auto); }
+  #check { grid-column: auto; }
+  .button.choice { padding-left: 8px; padding-right: 8px; }
 }

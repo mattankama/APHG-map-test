@@ -40,7 +40,7 @@ const AREAS_LEGEND = [{ name: "Correct", color: "map-correct-area" }, { name: "M
 // ------------------------------------------------------------
 // Wording. sentence() is in judge.js, whose hints need it too.
 // ------------------------------------------------------------
-function lowerFirst(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+function lowerFirst(s) { return s === "Mediterranean" ? s : s.charAt(0).toLowerCase() + s.slice(1); }
 function upperFirst(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 const listOf = (names) => [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ");
 
@@ -68,8 +68,7 @@ const theRegion = (name) => REGION_NAMES[name] || name;
 const FARMING = new Set(["Plantation", "Mixed crop and livestock", "Dairy", "Grain", "Mediterranean"]);
 function theZone(zone) {
   if (quiz.cat.dataKey === "climate") return `the ${lowerFirst(zone.name)} zone`;
-  const name = zone.name === "Mediterranean" ? zone.name : lowerFirst(zone.name);
-  return FARMING.has(zone.name) ? `${name} farming` : name;
+  return lowerFirst(zone.name) + (FARMING.has(zone.name) ? " farming" : "");
 }
 
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];

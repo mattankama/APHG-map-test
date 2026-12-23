@@ -611,6 +611,10 @@ none('no question about a country that is left out',idsOf(byName.filter(q=>
 none('every HDI question has the right answer',MODES.hdi.items(QUIZZES.hdi,[])
   .filter(i=>!HDI_TIERS[MODES.hdi.answer(i)].includes(i.name)).map(i=>i.name));
 
+// The feedback on a phone held sideways, and the list of misses
+eq('choices in the middle of a sentence',ZONE_MAPS.agriculture.zones.slice(-4).map(z=>lowerFirst(z.name)).join('; '),
+  'livestock ranching; Mediterranean; commercial gardening; little or no agriculture');
+
 stateFeatures.set('Utah',land('Utah')); // indexFeatures() does this from the map
 const clicked=quizzes.filter(q=>!q.subs&&!modeOf(q).choices).map(cat=>{
   const items=modeOf(cat).items(cat,[]);

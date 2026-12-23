@@ -1071,6 +1071,9 @@ const MapView = (() => {
             d3.max(points, (p) => p[0]), d3.max(points, (p) => p[1])];
   }
 
+  // Transform that puts a point, in base units, in the middle of the stage
+  const centeredOn = ([x, y], k) => d3.zoomIdentity.translate(width / 2 - k * x, height / 2 - k * y).scale(k);
+
   function moveTo(frame, animate) {
     lastFrame = frame;
     movedAt = performance.now();
@@ -1172,8 +1175,7 @@ const MapView = (() => {
       moveTo(lastFrame, false);
     } else if (before) {
       zoom.scaleExtent([wholeScale() * 0.9, wholeScale() * MAX_ZOOM]);
-      jump(d3.zoomIdentity
-        .translate(width / 2 - T.k * before[0], height / 2 - T.k * before[1]).scale(T.k));
+      jump(centeredOn(before, T.k));
     }
     outdate();
     urgent = true;
@@ -1550,11 +1552,15 @@ const MapView = (() => {
       return shape.center;
     },
     zoomBy(factor) { lastFrame = flight = null; svg.transition().duration(200).call(zoom.scaleBy, factor); },
-    // Remember a view, and go back to it unless the person has moved the map since.
-    snapshot: () => ({ frame: lastFrame, transform: T }),
-    restore({ frame: f, transform }) {
+    // Remember a view, and go back to it unless the person has moved the map since. While the
+    // map is flying, the view is where it's going. The stage may have changed size by then.
+    snapshot() {
+      const t = flight ? flight.target : T;
+      return { frame: lastFrame, center: t.invert([width / 2, height / 2]), k: t.k };
+    },
+    restore({ frame: f, center, k }) {
       if (!lastFrame) return;
-      moveTo(f || (() => transform), true);
+      moveTo(f || (() => centeredOn(center, k)), true);
       if (!f) lastFrame = null;
     },
     // Whether the map can be moved and clicked, or only moved

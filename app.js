@@ -158,7 +158,9 @@ function ask() {
       select([]);
     }
   }
-  MapView.show({ insets: measureDock() }); // first, because mode.ask() goes by the room there is
+  MapView.show({ insets: measureDock() }); // first, because the views below go by the room there is
+  if (quiz.viewBefore && !mode.choices) MapView.restore(quiz.viewBefore);
+  quiz.viewBefore = null;
   if (mode.ask) mode.ask(item);
   MapView.show(quizPicture());
 }
@@ -179,7 +181,7 @@ function onMapClick(hit) {
     hint(verdict.hint);
     if (verdict.closer) {
       quiz.zoomedAt = Date.now();
-      quiz.viewBefore = quiz.viewBefore || MapView.snapshot(); // next() goes back to it
+      quiz.viewBefore = quiz.viewBefore || MapView.snapshot(); // ask() goes back to it
       MapView.comeCloser(hit.x, hit.y);
     }
   }
@@ -265,6 +267,7 @@ function answer(verdict) {
     $("feedback-title").textContent = title;
     $("feedback-detail").textContent = detail;
     $("feedback-detail").hidden = !detail;
+    $("feedback-chose").textContent = chose ? sentence(`You chose ${chose}`) : "";
     $("next").textContent = quiz.index + 1 < quiz.items.length ? mode.next : "See results";
     $("feedback").hidden = $("dock").hidden = false;
     MapView.show({ insets: measureDock() });
@@ -280,7 +283,7 @@ function answer(verdict) {
 }
 
 // Moves the map only if the answer would otherwise be off screen, too small,
-// or too close to the wrong one to tell apart. next() moves it back.
+// or too close to the wrong one to tell apart. ask() moves it back.
 function lookAtAnswer({ look, wide, apart, minSize = 0 }, hit) {
   const before = MapView.snapshot();
   if (wide) {
@@ -299,8 +302,6 @@ function lookAtAnswer({ look, wide, apart, minSize = 0 }, hit) {
 function next() {
   if (!quiz || quiz.phase !== "answered") return;
   clearTimeout(quiz.timer);
-  if (quiz.viewBefore && !quiz.mode.choices) MapView.restore(quiz.viewBefore);
-  quiz.viewBefore = null;
   quiz.index++;
   if (quiz.index < quiz.items.length) ask();
   else finish();
@@ -319,6 +320,15 @@ function measureDock() {
   const height = $("dock").offsetHeight; // 0 when hidden
   $("stage").style.setProperty("--dock-height", `${height}px`);
   return { bottom: height };
+}
+
+// Turning a phone changes how much the dock covers. This runs before the map's own
+// ResizeObserver, which then fits the view into the room that's left.
+function onResize() {
+  if (!quiz || quiz.phase === "done") return;
+  // It's about to be fitted above the feedback, so ask() has to fit it again.
+  if (quiz.phase === "answered") quiz.viewBefore = quiz.viewBefore || MapView.snapshot();
+  MapView.show({ insets: measureDock() });
 }
 
 let hintTimer = null;
@@ -760,6 +770,7 @@ async function init() {
   $("zoom-all").addEventListener("click", () => MapView.show({ view: quiz ? { whole: true } : preview.view }));
   document.addEventListener("keydown", onKey);
   window.addEventListener("hashchange", route);
+  window.addEventListener("resize", onResize);
   ONE_COLUMN.addEventListener("change", setUpMap);
   route();
 }

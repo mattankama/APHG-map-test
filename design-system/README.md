@@ -92,6 +92,9 @@ This app's own:
 - **Draw places in their real shape**, never as a rectangle or a rough zigzag. See
   "Place outlines" in `../CLAUDE.md`.
 - **Buttons say what happens next**: "Next city", not "Continue".
+- **On a phone held sideways, the map comes first.** In windows at most 480px high the
+  question is in 20px serif, the choices are in one row, and the feedback takes their
+  place. Buttons keep their touch size there: at least 44px each way.
 - Climate and agriculture colors come from the class PDF, through `zones.js`.
   Don't restyle them: matching the handout is the point.
 
