@@ -315,10 +315,13 @@ for (const [where,lat,lng] of [['Peel Sound',73.1,-96.3],['Franklin Strait',71.6
   check(`Northwest Passage runs through ${where}`,passage(lat,lng)<25,`${Math.round(passage(lat,lng))} km away`);
 for (const [where,lat,lng] of [['Prince of Wales Island, its southern tip',71.4,-98.3],['Somerset Island',73,-94],['Cape Bathurst',70.6,-128]])
   check(`Northwest Passage stays clear of ${where}`,passage(lat,lng)>15,`${Math.round(passage(lat,lng))} km away`);
-// Drawn as one shape, so no branch may hang loose.
-for (const item of [...Object.values(POINT_QUIZZES).flat(),...CHOKEPOINTS].filter(i=>i.branches))
-  check(`${item.name}: its branches touch the main line`,
-    item.branches.every(b=>[b[0],b.at(-1)].some(end=>item.points.some(p=>String(p)===String(end)))));
+// Drawn as one shape, so no branch may hang loose. A river's starts at a source of its own
+// and ends on the main line. A strait's is another way through, so it's on it at both ends.
+for (const item of [...Object.values(POINT_QUIZZES).flat(),...CHOKEPOINTS].filter(i=>i.branches)) {
+  const isStrait=CHOKEPOINTS.includes(item), touches=(end)=>item.points.some(p=>String(p)===String(end));
+  check(`${item.name}: its branches touch the main line${isStrait?' at both ends':' where they join it'}`,
+    item.branches.every(b=>touches(b.at(-1))&&(!isStrait||touches(b[0]))));
+}
 strait('Danish Straits','Oresund, Copenhagen',55.7,12.7,ZOOMED_PX,true);
 strait('Strait of Gibraltar','Tarifa',36.0,-5.6,ZOOMED_PX,true);
 

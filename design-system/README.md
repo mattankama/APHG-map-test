@@ -116,7 +116,7 @@ These live in the `:root` block of `style.css`.
 | `--hdi-1` to `--hdi-4` | Very high, high, medium, low development |
 | `--crop-corn`, `--crop-wheat`, `--crop-both` | US crops |
 | `--region-gold`, `-rose`, `-brown`, `-sage`, `-violet` | World regions on the home map. Neighboring regions never share one. Sage also marks the Sahel and Siberia, which aren't deserts |
-| `--region-gold-dark`, `-rose-dark`, `-brown-dark` | Countries in two regions |
+| `--region-gold-dark`, `-rose-dark` | Countries in two regions |
 
 `map.js` reads the base map colors from these variables when it starts, so a
 change in `style.css` reaches the canvas too.

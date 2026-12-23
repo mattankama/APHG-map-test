@@ -291,9 +291,10 @@ answer — the Nile as a single 450 km circle rejected Cairo and Khartoum,
 and the 7,000 km Andes as one circle rejected everything outside Bolivia.
 
 `branches` is a list of more lines like `points`, which are drawn and count as well: the
-Marañón for the Amazon, and the Parry Channel for the Northwest Passage. Each starts or
-ends on the main line. The name goes beside the middle one of `points`, so after changing
-those, check on screen that it's still clear of every line.
+Marañón for the Amazon, and the Parry Channel for the Northwest Passage. A river's branch
+ends on the main line, and a strait's touches it at both ends. The name goes beside the
+middle one of `points`, so after changing those, check on screen that it's still clear of
+every line.
 
 Real shapes, not rectangles or a few hand-placed points: see "Place outlines".
 
