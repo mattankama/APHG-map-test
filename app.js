@@ -99,8 +99,10 @@ function quizPicture() {
 // Double-taps
 //
 // The second tap lands on whatever has taken the place of what the first one pressed:
-// Next where the choices were, or a quiz's name where Quit was. So controls that have
-// only just appeared or moved ignore it. pick() and onMapClick() have rules of their own.
+// Next where the choices were, or a quiz's name where Quit was. So when any control has just
+// appeared or moved, every button, link and label ignores clicks for a moment, even those
+// that stayed in place, such as Quit after a miss. pick() and onMapClick() have rules of
+// their own.
 // ------------------------------------------------------------
 let controlsMovedAt = -Infinity;
 const controlsMoved = () => { controlsMovedAt = performance.now(); };
